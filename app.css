@@ -1364,10 +1364,3 @@ body.con-chat.con-receta main { padding-bottom: 262px; }
 details.carro-plegado > summary { list-style: none; cursor: pointer; }
 details.carro-plegado > summary::-webkit-details-marker { display: none; }
 
-/* ——— Provisional (26/11), hasta que Covalente lo pase a diseno5.css: recetario v3 ——— */
-.n5 .n-cocinar .n-antes { padding: 14px 16px; border-radius: 16px; background: var(--n-verde-suave); }
-.n5 .n-cocinar .n-antes ul { margin: 0; padding: 0 0 0 18px; font-size: 16px; line-height: 1.45; }
-.n5 .n-cocinar .n-antes li + li { margin-top: 10px; }
-.n5 .n-cocinar .n-chips .n-mas-tiempo { margin-top: 10px; }
-.n5 .n-receta .n-ingr .n-sitengo { min-height: 32px; margin-top: 6px; padding: 0 12px; font-size: 13px; }
-.n5 .n-receta .n-cant, .n5 .n-cocinar .n-cant { font-weight: 600; }

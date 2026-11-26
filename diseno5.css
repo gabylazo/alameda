@@ -257,10 +257,15 @@ html.n5 .hoja.n-pantalla { top: 0; max-height: none; height: 100dvh; padding: 0;
 
 .n5 .n-seccion { margin-top: 28px; padding: 0 20px; }
 .n5 .n-seccion > h2 { margin: 0 0 12px; font-size: 19px; font-weight: 600; }
-.n5 .n-receta .n-antes { padding: 14px 16px; border-radius: 16px; background: var(--n-verde-suave); }
+.n5 :is(.n-receta, .n-cocinar) .n-antes { padding: 14px 16px; border-radius: 16px; background: var(--n-verde-suave); }
 .n5 .n-seccion .n-antes h2 { margin: 0 0 6px; font-size: 15px; font-weight: 600; color: var(--n-verde-hondo); }
 .n5 .n-receta .n-antes ul { padding: 0 0 0 18px; }
 .n5 .n-receta .n-antes li + li { margin-top: 4px; }
+/* Recetario v3 (26/11): en el modo cocinar, «Antes de empezar» se lee de pie y con las manos ocupadas: letra de 16 y más aire entre cortes */
+.n5 .n-cocinar .n-antes ul { margin: 0; padding: 0 0 0 18px; font-size: 16px; line-height: 1.45; }
+.n5 .n-cocinar .n-antes li + li { margin-top: 10px; }
+/* Las cantidades, dentro de cada paso y de «Antes de empezar», en negrita */
+.n5 :is(.n-receta, .n-cocinar) .n-cant { font-weight: 600; }
 
 /* Avisos de la receta (lo que no soléis comprar, el aparato que falta…): una fila naranja suave, sin emoji */
 .n5 .n-receta .n-nota { display: flex; gap: 10px; padding: 12px 14px; border-radius: 16px; background: var(--n-naranja-suave); color: var(--n-tinta); font-size: 14px; }
@@ -298,6 +303,8 @@ html.n5 .hoja.n-pantalla { top: 0; max-height: none; height: 100dvh; padding: 0;
   -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='3' stroke-linecap='round'%3E%3Cpath d='M6 6l12 12M18 6 6 18'/%3E%3C/svg%3E");
   mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='3' stroke-linecap='round'%3E%3Cpath d='M6 6l12 12M18 6 6 18'/%3E%3C/svg%3E"); }
 .n5 .n-ingr li.n-falta .n-n small { color: var(--n-naranja-hondo); }
+/* Recetario v3 (26/11): en la fila con ✕, «Sí lo tenemos», debajo del aviso y más bajo que un chip normal */
+.n5 .n-receta .n-ingr .n-sitengo { min-height: 32px; margin-top: 6px; padding: 0 12px; font-size: 13px; }
 
 .n5 .n-pasos { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
 .n5 .n-paso { display: grid; grid-template-columns: 28px 1fr; gap: 12px; padding: 16px; border-radius: 16px; background: var(--n-panel); }
@@ -341,6 +348,8 @@ html.n5[data-theme="dark"] .n-receta .n-select { background-color: var(--n-panel
 .n5 .n-progreso i.n-ya { background: var(--n-verde); }
 .n5 .n-coc-texto { margin: 30px 20px 0; font: 500 24px/1.42 var(--n-titulo); letter-spacing: -.005em; }
 .n5 .n-cocinar .n-chips { margin: 18px 20px 0; }
+/* Recetario v3 (26/11): «Le falta: 2 minutos más», separado del temporizador */
+.n5 .n-cocinar .n-chips .n-mas-tiempo { margin-top: 10px; }
 .n5 .n-cocinar .n-chip { min-height: 40px; padding: 0 14px; background: var(--n-panel); font-size: 14px; }
 .n5 .n-temporizador { display: flex; align-items: center; gap: 16px; margin: 14px 20px 0; padding: 18px 18px 18px 22px; border-radius: 20px; background: var(--n-verde-suave); color: var(--n-verde-hondo); }
 html.n5[data-theme="dark"] .n-temporizador:not(.n-fin) { color: var(--n-verde); }
