@@ -165,6 +165,7 @@ const sePuedeHacer = r => !r || !r.ap || r.ap === 'sin' || aparatosCasa().includ
 const nombreAparato = a => ((APARATOS_CASA.find(([k]) => k === a) || [a, APARATO[a] || a])[1]).replace(/^\S+\s/, '').toLowerCase();
 // ——— Novedades: lo nuevo de cada versión sale una vez en cada móvil (y queda en el perfil). Al publicar algo que se ve, se añade aquí ———
 const NOVEDADES = [   // la más nueva, arriba
+  { id: 'huel-diario', fecha: '2026-11-26', emo: '', origen: true, titulo: 'Huel en la merienda, cada día', texto: 'Quien toma Huel lo tiene ahora todos los días en la merienda, cambiando la forma: con agua y canela, en batido con bebida de avena o en bizcocho de taza. Nunca la misma dos días seguidos.', ir: 'hoy' },
   { id: 'recetas-cantidades', fecha: '2026-11-26', emo: '', titulo: 'Cada paso dice cuánto y cómo', texto: 'Las recetas están reescritas: lo que hay que cortar o preparar va todo en «Antes de empezar», con el tamaño, y cada paso dice cuánto echar. Son los mismos pasos en la receta y en «Empezar a cocinar», que ahora empieza por «Antes de empezar». La ✕ de un ingrediente quiere decir que la app no lo tiene en la Nevera: si lo tenéis, «Sí lo tenemos».', ir: 'recetas' },
   { id: 'cena-fuera-mover', fecha: '2026-11-26', emo: '', titulo: '¿Cenáis fuera? La cena pasa a otro día', texto: 'Al marcar una cena fuera, la app pregunta qué hacer con la que tocaba: pasarla al día siguiente (y las demás, un día más tarde, sin perder nada de la compra), ponerla en lugar de otra o dejarla. Si era un día que ya pasó, lo que se había descontado de la Nevera vuelve. También se lo podéis pedir al Chef.', ir: 'hoy' },
   { id: 'airfryer-tiempo', fecha: '2026-11-26', emo: '', titulo: 'La air fryer, a vuestro ritmo', texto: 'Si a la air fryer le falta tiempo, en «Empezar a cocinar» tenéis «Le falta: 2 minutos más». Y en Ajustes, en vuestra cocina, podéis alargar todos los tiempos de air fryer de las recetas.', ir: 'nosotros', ajuste: 'cocina' },
@@ -705,7 +706,7 @@ function sinEmojis(n) {
 
 let tEntra;
 function pinta() {
-  if (E?.casa) L.fijaPreferencias({ casa: hayEnCasa(), habituales: habituales() });   // las propuestas de menú gastan primero lo de casa y prueban poco nuevo (17/11)
+  if (E?.casa) L.fijaPreferencias({ casa: hayEnCasa(), habituales: habituales(), huel: D.amiga || !L.QUIEN.includes('P') ? null : 'P' });   // las propuestas de menú gastan primero lo de casa y prueban poco nuevo (17/11)
   const auto = autoMenu();   // el menú, siempre al día con lo que hay en casa
   inventaSiHaceFalta();
   if (auto.length) setTimeout(() => tostada(`🔄 Menú adaptado a lo que ${auto.every(x => x.raro) ? 'soléis comprar' : 'hay en casa'}: ${auto.length} plato${auto.length > 1 ? 's' : ''}`), 300);
@@ -1022,8 +1023,12 @@ const EQUIV = [[/pavo/, 'pavo_filetes'], [/jamoncito|contramuslo|muslo/, 'jamonc
   [/serrano|taquitos de jamon|jamon curado/, 'jamon_serrano', 100], [/gamba|langostino/, 'gambas', 250], [/huevo/, 'huevos', 330], [/atun/, 'atun_natural', 150], [/salmon/, 'salmon'], [/merluza/, 'merluza'],
   [/yogur.*griego/, 'yogur_griego_ligero', 500], [/yogur.*prote/, 'yogur_proteinas', 500], [/noqui|gnocchi/, 'noquis', 500], [/garbanzo/, 'garbanzos'], [/lenteja/, 'lentejas'], [/quinoa/, 'quinoa', 250], [/arroz/, 'arroz', 250]];
 const NO_EQUIV = /\bsabor\b|crema de|sopa|caldo|fideos|salsa|pate\b|palomitas|croquet|pizza|lasana|empanad|bebida|zumo|nectar|helado|galleta|patatas fritas|snack|vegetal|vegan/;
+// Lo que sí es su producto aunque sea «bebida» (26/11: la «Bebida de avena Alitey» de la Nevera no contaba y el batido de Huel no salía).
+const EQUIV_DIRECTO = [[/bebida (de )?avena/, 'bebida_avena', 1000]];
 function equivDe(x) {
-  const n = L.normaliza(x.n || ''); if (NO_EQUIV.test(n)) return null;
+  const n = L.normaliza(x.n || ''), dir = EQUIV_DIRECTO.find(([re, k]) => re.test(n) && D.productos[k]);
+  if (dir) return { k: dir[1], g: dir[2] };
+  if (NO_EQUIV.test(n)) return null;
   const e = EQUIV.find(([re, k]) => re.test(n) && D.productos[k]);
   return e ? { k: e[1], g: e[2] || 400 } : null;
 }
@@ -1113,10 +1118,38 @@ function estrenaRecetario() {
   n += reponePlatos(r => !r || r.retirada, 'repone');
   if (n) salva();
 }
+// 26/11 (decidido en casa: la merienda de quien toma Huel, con Huel todos los días y cambiando la forma). Una vez por casa y con lo último
+// del servidor: desde mañana, los días en que su merienda no lleva Huel o repite la del día anterior pasan a una con Huel. Solo cambia su
+// parte; lo comido y lo de fuera no se tocan. Lo elegido (el menú del Chef del 18/11) sí, porque esta decisión es de después.
+// Las semanas nuevas ya salen así (L.PREF.huel en la puntuación).
+const HUEL_DIARIO = 1;
+function estrenaHuelDiario() {
+  if (D.amiga || !L.QUIEN.includes('P') || (E.huelDiario || 0) >= HUEL_DIARIO || !(V.sync === 'ok' || !servidor())) return 0;
+  E.huelDiario = HUEL_DIARIO;
+  const desde = masDias(hoy(), 1), pool = recetasAptas(), de = {}, dias = [];
+  for (const pl of planes().filter(x => x.dias.at(-1).f >= desde)) for (const d of efectivo(pl).dias) if (!de[d.f]) { de[d.f] = pl; dias.push(d); }
+  dias.sort((a, b) => a.f.localeCompare(b.f));
+  const pe = { id: 'huel', dias }, conHuel = id => !!recetas[id]?.ing.some(g => g[0] === 'huel'), cubre = compraCubre() || '', hay = hayEnCasa();
+  let n = 0;
+  dias.forEach((d, i) => {
+    const v = d.comida, s = est(de[d.f].id), k = d.f + '|comida';
+    if (d.f < desde || !L.esDoble(v) || s.hechos[k]) return;
+    const ant = i ? L.recetaDe(dias[i - 1].comida, 'P') : null;
+    if (conHuel(v.P) && v.P !== ant) return;
+    // Mientras dure la compra hecha, la forma que salga con lo de la Nevera (sin huevos, el bizcocho no; la de agua, siempre).
+    const cands = L.alternativas(pe, i, 'comida', pool, D.productos, fac, obj.G, 6, semillaDe('huel' + d.f), 'P').filter(x => conHuel(x.id));
+    const r = d.f <= cubre ? cands.find(x => !alcanza(necesita(x, ['P'], true), hay).length) : cands[0];
+    if (!r) return;
+    dias[i] = { ...d, comida: { ...v, P: r.id } }; s.cambios[k] = dias[i].comida; n++;
+  });
+  if (n) setTimeout(() => tostada(`${NOM.P}: Huel en la merienda cada día, desde mañana`), 900);
+  return n;
+}
 function autoMenu() {
   if (!D?.semana || !E?.casa) return [];
   respetaBajas();
   estrenaRecetario();
+  if (estrenaHuelDiario()) salva();
   const p = planActivo(), s = est(p.id), h = hoy();
   // Correcciones publicadas (semana.json → correcciones: [{id, si: {clave: [si hay justo esto, quitar esto]}}]): solo si En casa sigue con la
   // cantidad del ticket, así que se pueden repetir sin peligro aunque la sincronización junte móviles (no hay marca que pueda viajar sola).

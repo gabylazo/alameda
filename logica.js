@@ -10,7 +10,7 @@ export const PESCADO = ['salmon', 'atun', 'merluza', 'gambas'];
 // Reparto orientativo de las calorías del día entre las comidas (para comparar alternativas).
 export const REPARTO = { desayuno: 0.22, comida: 0.32, merienda: 0.15, cena: 0.28 };
 // Lo que la app sabe al proponer (17/11): lo que hay en casa ({clave: gramos}), para que el menú lo gaste primero, y lo que suelen comprar (Set).
-export const PREF = { casa: null, habituales: null };
+export const PREF = { casa: null, habituales: null, huel: null };
 export function fijaPreferencias(p) { Object.assign(PREF, p); }
 
 // Objetivos diarios con la fórmula de Mifflin-St Jeor, un factor de actividad y un déficit moderado.
@@ -245,13 +245,20 @@ export function cantidadCompra(fila, prod) {
 
 function azar(semilla) { let s = semilla >>> 0 || 1; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
 
-function puntuacion(r, plan, i, comida, recetas, prod, fac, objG, rnd) {
+function puntuacion(r, plan, i, comida, recetas, prod, fac, objG, rnd, quien = null) {
   let pen = 0;
   const dia = plan.dias[i];
   const usado = plan.dias.some((d, j) => COMIDAS.some(c => !(j === i && c === comida) && idsDe(d[c]).includes(r.id)));
   if (usado) pen += comida === 'desayuno' || comida === 'merienda' ? 4 : 20;
   // 26/11 («que las meriendas estén más variadas, más alternas»): el mismo desayuno o merienda dos días seguidos, peor.
   if (DOBLES.includes(comida) && [plan.dias[i - 1], plan.dias[i + 1]].some(d => d && idsDe(d[comida]).includes(r.id))) pen += 6;
+  // 26/11 (decidido en casa): la merienda de quien toma Huel (PREF.huel, la segunda persona de la casa de origen), con Huel todos los días
+  // y cambiando la forma (con agua, en batido con avena, en bizcocho…): repetir forma en la semana vale, dos días seguidos no.
+  if (PREF.huel && quien === PREF.huel && comida === 'comida') {
+    const huel = r.ing.some(g => g[0] === 'huel');
+    pen += huel ? -8 : 8;
+    if (huel && usado) pen -= 16;
+  }
   if (comida === 'comida' || comida === 'cena') {
     const prots = (d, salvo) => d ? ['comida', 'cena'].filter(c => !(d === dia && c === salvo)).map(c => recetas[idDe(d[c])]?.prot).filter(Boolean) : [];
     if (prots(dia, comida).includes(r.prot)) pen += 8;
@@ -316,7 +323,7 @@ export function alternativas(plan, i, comida, recetas, prod, fac, objG, n = 8, s
   const rnd = azar(semilla), actual = quien ? recetaDe(plan.dias[i][comida], quien) : idDe(plan.dias[i][comida]);
   return Object.values(recetas)
     .filter(r => r.tipo.includes(comida) && r.id !== actual && !r.retirada && !(r.soloEnsalada && !DOBLES.includes(comida) && comida !== 'bol') && paraQuien(r, comida, quien))
-    .map(r => ({ r, pen: puntuacion(r, plan, i, comida, recetas, prod, fac, objG, rnd) }))
+    .map(r => ({ r, pen: puntuacion(r, plan, i, comida, recetas, prod, fac, objG, rnd, quien) }))
     .sort((a, b) => a.pen - b.pen).slice(0, n).map(x => x.r);
 }
 
@@ -370,7 +377,7 @@ export function proponerSemana(plan, recetas, prod, fac, objG, semilla = Date.no
     return nd;
   }) };
   const mejor = (i, c, salvo, q = null) => Object.values(recetas).filter(r => (!elegibles || elegibles[r.id]) && r.tipo.includes(c) && r.id !== salvo && !r.retirada && !(r.soloEnsalada && !DOBLES.includes(c) && c !== 'bol') && paraQuien(r, c, q))
-    .map(r => ({ r, pen: puntuacion(r, nuevo, i, c, recetas, prod, fac, objG, rnd) })).sort((a, b) => a.pen - b.pen)[0]?.r.id || null;
+    .map(r => ({ r, pen: puntuacion(r, nuevo, i, c, recetas, prod, fac, objG, rnd, q) })).sort((a, b) => a.pen - b.pen)[0]?.r.id || null;
   for (let i = 0; i < nuevo.dias.length; i++) for (const c of [...['comida', 'cena', 'desayuno', 'merienda'].filter(x => COMIDAS.includes(x)), ...COMIDAS.filter(x => !['comida', 'cena', 'desayuno', 'merienda'].includes(x))]) {
     if (nuevo.dias[i][c] !== null || !toca(nuevo.dias[i], c)) continue;
     if (DOBLES.includes(c)) { const g = mejor(i, c, null, 'G'); nuevo.dias[i][c] = { G: g }; if (QUIEN.includes('P')) nuevo.dias[i][c].P = mejor(i, c, g, 'P'); }
