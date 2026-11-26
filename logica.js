@@ -163,6 +163,78 @@ export function cantidadTexto(k, g, prod) {
 }
 const CONTABLES = ['huevo', 'rebanada', 'tortilla', 'yogur', 'lata', 'lomo', 'tarrina', 'bola', 'mandarina', 'cacito', 'cogollo', 'latita', 'kiwi', 'plátano', 'manzana', 'pera', 'naranja', 'tortita'];
 
+// ——— Recetario v3 (26/11/2026): la cantidad dentro de cada paso ———
+// Pedido el 26/11: «no me dicen qué cantidad añado ni cómo tengo que cortarlo». Los pasos y «Antes de empezar» llevan marcadores {clave}
+// (todo el ingrediente) o {clave:1/2} (una parte), y la app escribe la cantidad de los que cocinan: «300 g de pechuga de pollo».
+// Las normas para escribirlos están en fuente/recetario-v3/ESPEC.md; el comprobador, en herramientas/recetas/valida-v3.mjs.
+export const NOMBRE_COCINA = Object.fromEntries('pechuga_pollo:Pechuga de pollo|contramuslo_pollo:Contramuslo de pollo|pavo_filetes:Pechuga de pavo|lomo_cerdo:Lomo de cerdo|entrecot:Entrecot de añojo|anojo_filetes:Filetes de añojo|pavo_lonchas:Pavo en lonchas|salmon:Salmón|gambas:Gambas peladas|merluza:Merluza|huevos:Huevos|claras:Claras de huevo|queso_batido:Queso batido|yogur_proteinas:Yogur +Proteínas|yogur_griego_ligero:Yogur griego ligero|yogur_natural:Yogur natural|kefir:Kéfir|leche_soja:Bebida de soja|queso_burgos:Queso de Burgos|mozzarella_light:Mozzarella light|feta:Queso feta|grana_padano:Grana padano|cottage:Queso cottage|arroz:Arroz integral cocido|pan_integral:Pan integral|wraps:Tortillas integrales|uva:Uva sin semillas|brotes:Brotes tiernos|lechuga_romana:Lechuga romana|champinon:Champiñones laminados|esparragos:Espárragos verdes|pimientos_asados:Pimientos asados|tomate_seco:Tomate seco|aceite_oliva:Aceite de oliva|aceite_spray:Aceite en spray|crema_balsamico:Crema de balsámico|almendras:Almendras|hummus:Hummus|quinoa:Quinoa cocida|duo_canonigos_rucula:Canónigos y rúcula|ensalada_gourmet:Ensalada gourmet|salsa_mostaza_miel:Salsa miel y mostaza|anacardos:Anacardos|tomate_untar:Tomate para untar|pasta_integral:Macarrón integral|jamon_serrano:Jamón serrano|nata_ligera:Nata ligera|lomo_cerdo_tierno:Lomo de cerdo tierno|noquis_pollo_verduras:Ñoquis con pollo|bebida_avena:Bebida de avena|cocktail_frutos_secos:Frutos secos|yogur_prot_arandanos:Yogur +Proteínas arándanos|tomate_frito:Tomate frito|soja_texturizada:Soja texturizada|seitan:Seitán|picada_vacuno:Carne picada de vacuno|aceitunas_negras:Aceitunas negras|piquillos:Pimientos del piquillo|sesamo:Sésamo|vinagre_jerez:Vinagre de Jerez|aceitunas_verdes:Aceitunas verdes|remolacha:Remolacha cocida|crema_cacahuete:Crema de cacahuete|cacao:Cacao puro|huel:Huel|albondigas_patatas:Albóndigas con patatas|frijoles_negros:Frijoles negros|chicharritas:Chicharritas|aguacate:Aguacate|ajo:Ajo|ajo_polvo:Ajo en polvo|ajo_troceado:Ajo picado|albahaca:Albahaca fresca|alubias:Alubias blancas cocidas|arandanos_frescos:Arándanos|arroz_largo:Arroz largo|atun_natural:Atún al natural|avena:Copos de avena|boniato:Boniato|brocoli:Brócoli|burrata:Burrata|calabacin:Calabacín|caldo_pollo:Caldo de pollo|canela:Canela|canonigos:Canónigos|cebolla_morada:Cebolla morada|chocolate_99:Chocolate negro 99 %|comino:Comino|curry:Curry|edamame:Edamame|espinaca_baby:Espinacas baby|fideo:Fideo grueso|fresas_cong:Fresas congeladas|frutos_rojos:Frutos rojos congelados|garbanzos:Garbanzos cocidos|guisantes:Guisantes|hierbabuena:Hierbabuena|huevos_cocidos:Huevos cocidos|jamoncitos:Jamoncitos de pollo|jengibre:Jengibre fresco|judias_verdes:Judías verdes|kiwi:Kiwi|lentejas:Lentejas cocidas|lima:Lima|limon:Limón|lomo_anojo:Lomo de añojo|maiz:Maíz dulce|mandarina:Mandarina|mango:Mango|manzana:Manzana|miel:Miel|mostaza:Mostaza de Dijon|naranja:Naranja|noquis:Ñoquis|nueces:Nueces|oregano:Orégano|palitos_zanahoria:Palitos de zanahoria|pan_rallado:Pan rallado|patata:Patata|pepino:Pepino|pera:Pera|perejil:Perejil|pimenton:Pimentón dulce|pimienta:Pimienta negra|pimiento_rojo:Pimiento rojo|pimiento_verde:Pimiento verde|pinones:Piñones|platano:Plátano|platano_macho:Plátano macho|queso_cabra:Rulo de cabra|salsa_soja:Salsa de soja|solomillo_cerdo:Solomillo de cerdo|tofu:Tofu firme|tomate_cherry:Tomates cherry|tomate_triturado:Tomate triturado|yuca:Yuca|zanahoria_rallada:Zanahoria rallada'.split('|').map(x => x.split(':')));
+const CUCHARADA = { salsa_soja: 15, miel: 20, mostaza: 15, crema_balsamico: 15, vinagre_jerez: 15, salsa_mostaza_miel: 15, crema_cacahuete: 16 };
+const CUCHARADITA = { comino: 2, curry: 2, canela: 2.5, pimenton: 2.5, pimienta: 2, oregano: 1, ajo_polvo: 3, ajo_troceado: 4, jengibre: 3, perejil: 1, sesamo: 3, cacao: 2.5 };
+function medida(n, ud) {
+  const ent = Math.floor(n + 0.125), resto = n - ent;
+  const fr = resto < 0.125 ? '' : resto < 0.375 ? '¼' : resto < 0.625 ? '½' : '¾';
+  return `${ent || ''}${fr || (ent ? '' : '¼')} ${n > 1.125 ? ud + 's' : ud}`;
+}
+const redondeo = g => g >= 30 ? Math.round(g / 5) * 5 : g >= 3 ? Math.round(g) : Math.round(g * 10) / 10;
+// Como cantidadTexto, pero en medidas de cocina para lo que se echa a cucharadas (especias, salsas).
+// El ajo, en dientes (5 g), y lo que se exprime, en piezas o gajos: «2 dientes de ajo», «½ limón», «un gajo de lima» (los gramos no se miden en casa).
+const EXPRIME = { limon: ['limón', 'limones'], lima: ['lima', 'limas'], naranja: ['naranja', 'naranjas'] };
+export function cantidadCocina(k, g, prod) {
+  if (!prod[k]) return '';
+  if (!g) return 'al gusto';
+  if (k === 'ajo') { const n = g / 5; return n < 0.3 ? 'un trocito' : medida(Math.max(0.5, Math.round(n * 2) / 2), 'diente'); }
+  if (EXPRIME[k] && prod[k].gud) {
+    const n = g / prod[k].gud, [s, pl] = EXPRIME[k];
+    return n < 0.2 ? `un gajo de ${s}` : medida(n, s).replace(new RegExp(s + 's$'), pl);
+  }
+  const cda = CUCHARADA[k], cdta = CUCHARADITA[k] ?? (cda ? cda / 3 : null);
+  if (cdta) {
+    const n = g / cdta;
+    if (n < 0.2) return 'una pizca';
+    if (cda && g >= cda * 0.75) return `${medida(g / cda, 'cucharada')} (${redondeo(g)} g)`;
+    return n > 3.5 ? medida(n / 3, 'cucharada') : medida(n, 'cucharadita');
+  }
+  return cantidadTexto(k, g, prod);
+}
+export function nombreCocina(k, prod) {
+  const n = NOMBRE_COCINA[k] || (prod[k]?.n || k).replace(/ Hacendado| ultracongelad[oa]s?| lavad[oa]s?| IGP/g, '').replace(/\s+/g, ' ');
+  return /^[A-ZÁÉÍÓÚÑ][a-záéíóúñ ]/.test(n) && n !== 'Huel' ? n[0].toLowerCase() + n.slice(1) : n;
+}
+const UD_CON_DE = ['lata', 'latita', 'rebanada', 'tarrina', 'bola', 'cacito', 'lomo', 'vasito'];
+// Lo que se cuenta por unidades y, sin esto, perdería el nombre («1 yogur» → «1 yogur griego ligero»).
+const UD_NOMBRE = { huevos_cocidos: ['huevo cocido', 'huevos cocidos'], yogur_proteinas: ['yogur +Proteínas', 'yogures +Proteínas'], yogur_griego_ligero: ['yogur griego ligero', 'yogures griegos ligeros'],
+  yogur_natural: ['yogur natural', 'yogures naturales'], yogur_prot_arandanos: ['yogur +Proteínas de arándanos', 'yogures +Proteínas de arándanos'], wraps: ['tortilla integral', 'tortillas integrales'],
+  tortitas_maiz: ['tortita de maíz', 'tortitas de maíz'], lechuga_romana: ['cogollo de lechuga romana', 'cogollos de lechuga romana'] };
+// «300 g de pechuga de pollo», «2 huevos», «1 lata de atún al natural», «½ cucharadita de comino», «una pizca de canela».
+export function cantidadConNombre(k, g, prod) {
+  const q = cantidadCocina(k, g, prod), n = nombreCocina(k, prod);
+  if (!q || q === 'al gusto') return `${n} al gusto`;
+  if (q === 'una pizca') return `una pizca de ${n}`;
+  if (q === 'un trocito') return `un trocito de ${n}`;
+  const u = UD_NOMBRE[k] && /^(\S+) \S+$/.exec(q);
+  if (u) return `${u[1]} ${UD_NOMBRE[k][u[1] === '1' || /^[¼½¾⅓⅔]$/.test(u[1]) ? 0 : 1]}`;
+  const m = /^(\S+ (?:g|ml|cucharaditas?|cucharadas?|pulverizaci(?:ón|ones)|dientes?))( \(.+\))?$/.exec(q);
+  if (m) return `${m[1]} de ${n}${m[2] || ''}`;
+  return UD_CON_DE.includes(prod[k]?.ud) ? `${q} de ${n}` : q;
+}
+const MARCA = /\{([a-z0-9_]+)(?::([1-3])\/([2-4]))?\}/g;
+// Los marcadores de un texto: [[clave, parte]].
+export const marcasDe = t => [...String(t || '').matchAll(MARCA)].map(m => [m[1], m[2] ? m[2] / m[3] : 1]);
+// El texto de un paso en trozos: {t} el texto tal cual y {t, k, g} la cantidad ya escrita (para resaltarla en la app).
+export function trozosPaso(t, r, quienes, fac, prod) {
+  const s = String(t || ''), out = []; let i = 0;
+  for (const m of s.matchAll(MARCA)) {
+    if (m.index > i) out.push({ t: s.slice(i, m.index) });
+    const ing = r.ing.find(x => x[0] === m[1]), parte = m[2] ? m[2] / m[3] : 1;
+    const g = ing ? quienes.reduce((a, q) => a + gramos(ing, q, fac), 0) * parte : 0;
+    out.push(ing ? { t: cantidadConNombre(m[1], g, prod), k: m[1], g } : { t: nombreCocina(m[1], prod) });
+    i = m.index + m[0].length;
+  }
+  if (i < s.length) out.push({ t: s.slice(i) });
+  return out;
+}
+export const textoPaso = (t, r, quienes, fac, prod) => trozosPaso(t, r, quienes, fac, prod).map(x => x.t).join('');
+
 export function cantidadCompra(fila, prod) {
   const x = prod[fila.k];
   if (porPieza(x)) return `${fila.envases} ${plural(x.ud, fila.envases)}`;
@@ -178,6 +250,8 @@ function puntuacion(r, plan, i, comida, recetas, prod, fac, objG, rnd) {
   const dia = plan.dias[i];
   const usado = plan.dias.some((d, j) => COMIDAS.some(c => !(j === i && c === comida) && idsDe(d[c]).includes(r.id)));
   if (usado) pen += comida === 'desayuno' || comida === 'merienda' ? 4 : 20;
+  // 26/11 («que las meriendas estén más variadas, más alternas»): el mismo desayuno o merienda dos días seguidos, peor.
+  if (DOBLES.includes(comida) && [plan.dias[i - 1], plan.dias[i + 1]].some(d => d && idsDe(d[comida]).includes(r.id))) pen += 6;
   if (comida === 'comida' || comida === 'cena') {
     const prots = (d, salvo) => d ? ['comida', 'cena'].filter(c => !(d === dia && c === salvo)).map(c => recetas[idDe(d[c])]?.prot).filter(Boolean) : [];
     if (prots(dia, comida).includes(r.prot)) pen += 8;

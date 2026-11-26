@@ -165,6 +165,9 @@ const sePuedeHacer = r => !r || !r.ap || r.ap === 'sin' || aparatosCasa().includ
 const nombreAparato = a => ((APARATOS_CASA.find(([k]) => k === a) || [a, APARATO[a] || a])[1]).replace(/^\S+\s/, '').toLowerCase();
 // ——— Novedades: lo nuevo de cada versión sale una vez en cada móvil (y queda en el perfil). Al publicar algo que se ve, se añade aquí ———
 const NOVEDADES = [   // la más nueva, arriba
+  { id: 'recetas-cantidades', fecha: '2026-11-26', emo: '', titulo: 'Cada paso dice cuánto y cómo', texto: 'Las recetas están reescritas: lo que hay que cortar o preparar va todo en «Antes de empezar», con el tamaño, y cada paso dice cuánto echar. Son los mismos pasos en la receta y en «Empezar a cocinar», que ahora empieza por «Antes de empezar». La ✕ de un ingrediente quiere decir que la app no lo tiene en la Nevera: si lo tenéis, «Sí lo tenemos».', ir: 'recetas' },
+  { id: 'cena-fuera-mover', fecha: '2026-11-26', emo: '', titulo: '¿Cenáis fuera? La cena pasa a otro día', texto: 'Al marcar una cena fuera, la app pregunta qué hacer con la que tocaba: pasarla al día siguiente (y las demás, un día más tarde, sin perder nada de la compra), ponerla en lugar de otra o dejarla. Si era un día que ya pasó, lo que se había descontado de la Nevera vuelve. También se lo podéis pedir al Chef.', ir: 'hoy' },
+  { id: 'airfryer-tiempo', fecha: '2026-11-26', emo: '', titulo: 'La air fryer, a vuestro ritmo', texto: 'Si a la air fryer le falta tiempo, en «Empezar a cocinar» tenéis «Le falta: 2 minutos más». Y en Ajustes, en vuestra cocina, podéis alargar todos los tiempos de air fryer de las recetas.', ir: 'nosotros', ajuste: 'cocina' },
   { id: 'carro-pasillos', fecha: '2026-11-19', emo: '', titulo: 'Lo tachado se aparta y la lista va por pasillos', texto: 'Mientras compráis, lo que tachéis baja a «En el carro», plegado al final: arriba solo queda lo que os falta. Y la lista aprende el orden en que recorréis vuestro Mercadona con lo que vais tachando; en Más → «Orden de los pasillos» lo podéis cambiar. Con el ticket, la compra queda como «Compra del…».', ir: 'compra', foco: '#b-mas' },
   { id: 'compra-acabada', fecha: '2026-11-19', emo: '', titulo: 'Con el ticket, la compra se acaba', texto: 'Después de subir el ticket ya no sale otra lista: en Compra queda solo «Lo que falta». Lo que se acabe en la Nevera o apuntéis irá a la próxima compra.', ir: 'compra', foco: '#b-faltan' },
   { id: 'lista-ticket-chef', fecha: '2026-11-18', emo: '', titulo: 'Primero la lista, luego el ticket', texto: 'Con la lista hecha, toca «Terminar la lista»: se cierra y en la tienda solo tachas y escaneas. Al pagar, sube el ticket: lo comprado pasa a la Nevera y el Chef rehace solo el menú con lo que habéis comprado y te lo enseña.', ir: 'compra', foco: '#b-terminar' },
@@ -541,21 +544,35 @@ function respetaBajas() {
 // Lo que se gasta del todo pasa solo a la próxima compra (18/11, «que lo haga automático según vea»); lo quitado con la papelera, no.
 let acabadosMenu = [];
 function descuentaHueco(v) {
-  const habia = Object.keys(E.casa).filter(k => E.casa[k] > 0.5), extras = [...(E.casaExtra || [])];
+  const habia = Object.keys(E.casa).filter(k => E.casa[k] > 0.5), extras = [...(E.casaExtra || [])], quitado = { casa: {}, extra: [] };
   for (const q of L.QUIEN) {
     const r = recetas[L.recetaDe(v, q)];
     if (!r) continue;
     for (const ing of r.ing) {
       let g = L.gramos(ing, q, fac); if (!g) continue;
-      for (const m of grupoDe(ing[0])) { if (g <= 0) break; if (E.casa[m] == null) continue; const t = Math.min(E.casa[m], g); E.casa[m] -= t; g -= t; }   // o lo que hace sus veces
+      for (const m of grupoDe(ing[0])) { if (g <= 0) break; if (E.casa[m] == null) continue; const t = Math.min(E.casa[m], g); E.casa[m] -= t; quitado.casa[m] = (quitado.casa[m] || 0) + t; g -= t; }   // o lo que hace sus veces
       // Lo que no está como producto de la app sale de lo de la Nevera que cuenta como él (la carne del ticket: «vacuno marinado»…).
-      for (const x of E.casaExtra || []) { if (g <= 0) break; const e = equivDe(x); if (!e || e.k !== ing[0]) continue; const t = Math.min(e.g - (x.usado || 0), g); if (t > 0) { x.usado = (x.usado || 0) + t; g -= t; } }
+      for (const x of E.casaExtra || []) { if (g <= 0) break; const e = equivDe(x); if (!e || e.k !== ing[0]) continue; const t = Math.min(e.g - (x.usado || 0), g); if (t > 0) { quitado.extra.push({ n: x.n, t, x: { ...x } }); x.usado = (x.usado || 0) + t; g -= t; } }
     }
   }
   for (const k of Object.keys(E.casa)) if (E.casa[k] <= 0.5) delete E.casa[k];
   E.casaExtra = (E.casaExtra || []).filter(x => { const e = equivDe(x); return !e || (x.usado || 0) < e.g * 0.85; });   // gastado: fuera de la Nevera
   for (const k of habia) if (E.casa[k] == null && !infinito(k) && apuntaProxima({ k, n: nombreCorto(D.productos[k]) })) acabadosMenu.push(nombreCorto(D.productos[k]));
   for (const x of extras) if (!E.casaExtra.includes(x) && apuntaProxima({ texto: x.n, n: x.n })) acabadosMenu.push(x.n);
+  return Object.keys(quitado.casa).length || quitado.extra.length ? quitado : 1;
+}
+// Lo contrario (26/11): si un día ya pasado se marca «fuera», lo que el menú había descontado de la Nevera ese día vuelve.
+// Solo se puede con lo descontado desde el 26/11 (antes no se apuntaba qué se quitaba).
+function devuelveHueco(p, f, c) {
+  const ck = p.id + '|' + f + '|' + c, q = E.consumidos[ck];
+  if (!q || typeof q !== 'object') return false;
+  for (const [k, g] of Object.entries(q.casa || {})) { E.casa[k] = (E.casa[k] || 0) + g; alta(k); }
+  for (const e of [...(q.extra || [])].reverse()) {   // al revés: así cada copia guardada es la de justo antes de esa resta
+    const x = (E.casaExtra ||= []).find(y => y.n === e.n);
+    if (x) x.usado = Math.max(0, (x.usado || 0) - e.t); else E.casaExtra.push({ ...e.x });
+  }
+  delete E.consumidos[ck];
+  return true;
 }
 const avisoAcabados = () => { const a = acabadosMenu; acabadosMenu = []; return a.length ? `Se acabó ${enumera(a, 2)}: a la compra` : ''; };
 function consumePasados() {
@@ -567,8 +584,7 @@ function consumePasados() {
       for (const c of L.COMIDAS) {
         const clave = p.id + '|' + d.f + '|' + c;
         if (E.consumidos[clave]) continue;
-        E.consumidos[clave] = 1;
-        descuentaHueco(d[c]);
+        E.consumidos[clave] = descuentaHueco(d[c]);
       }
     }
   }
@@ -1479,19 +1495,81 @@ function recuerdaHueco(p, k) {
   const s = est(p.id), habia = k in s.cambios, antes = s.cambios[k], eleg = (s.elegidos || {})[k];
   return () => { if (habia) s.cambios[k] = antes; else delete s.cambios[k]; if (s.elegidos) { if (eleg) s.elegidos[k] = eleg; else delete s.elegidos[k]; } salva(); repinta(); };
 }
-function alternaFuera(p, f, c) {
-  const s = est(p.id), k = f + '|' + c, actual = efectivo(p).dias.find(d => d.f === f)[c], deshaz = recuerdaHueco(p, k);
-  if (actual && actual.fuera) { const orig = p.dias.find(d => d.f === f)[c]; if (orig && orig.fuera) s.cambios[k] = null; else delete s.cambios[k]; }
-  else s.cambios[k] = { fuera: true };
+function alternaFuera(p, f, c, sinPreguntar) {
+  const s = est(p.id), k = f + '|' + c, dia = efectivo(p).dias.find(d => d.f === f), actual = dia[c], foto = fotoMenuNevera();
+  const vuelve = actual && actual.fuera, bol = c === 'cena' && L.COMIDAS.includes('bol') ? dia.bol : undefined;
+  if (vuelve) {
+    const antes = s.antesFuera?.[k], orig = p.dias.find(d => d.f === f)[c];
+    if (antes?.v) s.cambios[k] = antes.v; else if (orig && orig.fuera) s.cambios[k] = null; else delete s.cambios[k];
+    if (antes && 'bol' in antes) { if (antes.bol === undefined) delete s.cambios[f + '|bol']; else s.cambios[f + '|bol'] = antes.bol; }
+    if (s.antesFuera) delete s.antesFuera[k];
+  } else {
+    (s.antesFuera ||= {})[k] = { v: actual ?? null, ...(bol !== undefined ? { bol } : {}) };   // lo que tocaba: para el Chef y por si vuelve
+    s.cambios[k] = { fuera: true };
+    devuelveHueco(p, f, c); if (bol !== undefined) devuelveHueco(p, f, 'bol');
+  }
   salva(); repinta();
-  conDeshacer(actual && actual.fuera ? '↩️ Ya no coméis fuera' : '🍽️ Coméis fuera', deshaz);
+  const r = !vuelve && c === 'cena' && actual && !actual.fuera && !actual.libre && !L.esDoble(actual) ? recetas[L.idDe(actual)] : null;
+  if (r && !sinPreguntar && destinoCena(f)) return ofrecePasarCena(p, f, { cena: actual, bol }, foto);
+  conDeshacer(vuelve ? '↩️ Ya no coméis fuera' : '🍽️ Coméis fuera', () => { vuelveMenuNevera(foto); salva(); repinta(); });
+}
+// ——— Pasar la cena a otro día (26/11/2026) ———
+// Pedido el 26/11: «cuando le digo al Chef que cenamos fuera y que me pase la cena de ese día para el siguiente, casi nunca lo hace».
+// Ahora lo hace la app: al marcar la cena fuera pregunta qué hacer con la que tocaba. Lo recomendado, pasarla al día siguiente
+// (o a hoy, si era un día pasado) y correr las demás un día, para no perder ninguna compra; o ponerla en lugar de la de ese día; o dejarla.
+const fotoMenuNevera = () => JSON.stringify({ m: planes().map(p => [p.id, est(p.id).cambios, est(p.id).elegidos || {}, est(p.id).antesFuera || {}]), casa: E.casa, extra: E.casaExtra || [], cons: E.consumidos });
+const vuelveMenuNevera = foto => { const x = JSON.parse(foto); for (const [id, c, e, a] of x.m) Object.assign(est(id), { cambios: c, elegidos: e, antesFuera: a }); Object.assign(E, { casa: x.casa, casaExtra: x.extra, consumidos: x.cons }); };
+const diaMenu = f => { const p = planes().find(x => x.dias.some(d => d.f === f)); return p ? { p, d: efectivo(p).dias.find(d => d.f === f) } : null; };
+const cenaMovible = x => x && !est(x.p.id).hechos[x.d.f + '|cena'] && !(x.d.cena && (x.d.cena.fuera || x.d.cena.libre));
+// El primer día al que puede ir: hoy si era un día pasado, si no el siguiente; saltando los días fuera, con cena libre o ya hecha.
+function destinoCena(f) {
+  const h = hoy(), fin = finMenu(h);
+  for (let a = f < h ? h : masDias(f, 1); a <= fin; a = masDias(a, 1)) { const x = diaMenu(a); if (!x) return null; if (cenaMovible(x)) return a; }
+  return null;
+}
+function ponCena(x, c) {
+  const s = est(x.p.id), f = x.d.f;
+  s.cambios[f + '|cena'] = c.cena ?? null; (s.elegidos ||= {})[f + '|cena'] = 'mover';
+  if (L.COMIDAS.includes('bol') && c.bol !== undefined) { s.cambios[f + '|bol'] = c.bol ?? null; s.elegidos[f + '|bol'] = 'mover'; }
+}
+// Pone la cena (con su ensalada) en «a». Con «correr», la que había en «a» pasa al siguiente día libre, y así hasta el final del menú.
+// Devuelve la cena que se queda sin sitio (o null).
+function pasaCena(c, a, correr) {
+  const fin = finMenu(hoy()), id0 = L.idDe(c.cena); let carga = c;
+  for (let f = a; carga && f <= fin; f = masDias(f, 1)) {
+    const x = diaMenu(f); if (!x) break;
+    if (!cenaMovible(x)) continue;
+    const habia = { cena: x.d.cena, ...(L.COMIDAS.includes('bol') ? { bol: x.d.bol } : {}) };
+    ponCena(x, carga);
+    if (correr && L.idDe(habia.cena) === id0) return null;   // más adelante ya tocaba esa misma cena: esa se va y la cadena se para (nada se queda sin día)
+    carga = correr && habia.cena && recetas[L.idDe(habia.cena)] ? habia : null;
+    if (!correr) return habia.cena && recetas[L.idDe(habia.cena)] ? habia : null;
+  }
+  return carga;
+}
+const diaTexto = f => { const h = hoy(); return f === h ? 'hoy' : f === masDias(h, 1) ? 'mañana' : f === masDias(h, -1) ? 'ayer' : 'el ' + minus(nombreDia(f)); };
+function ofrecePasarCena(p, f, c, foto) {
+  const r = recetas[L.idDe(c.cena)], a = destinoCena(f), xa = diaMenu(a), ra = xa && recetas[L.idDe(xa.d.cena)], vos = L.QUIEN.length > 1;
+  const deshacer = () => { vuelveMenuNevera(foto); salva(); repinta(); };
+  hoja(`<h2>${vos ? 'Cenáis' : 'Cenas'} fuera ${diaTexto(f)}</h2><p class="nota">¿Qué ${vos ? 'hacemos' : 'hago'} con ${esc(r.n)}?</p><div class="opciones-fila">
+    <button class="opcion-fila" data-mv="correr"><b>Pasarla a ${diaTexto(a)}</b><span>${ra ? `Y las demás cenas, un día más tarde (${esc(ra.n)} pasa al día siguiente). No se pierde nada de la compra.` : 'No se pierde nada de la compra.'}</span></button>
+    ${ra ? `<button class="opcion-fila" data-mv="cambiar"><b>Ponerla ${diaTexto(a)} en lugar de ${esc(ra.n)}</b><span>${esc(ra.n)} sale del menú</span></button>` : ''}
+    <button class="opcion-fila" data-mv="dejar"><b>Dejarla</b><span>${vos ? 'No la hacéis' : 'No la haces'} y el menú sigue igual</span></button></div>`, h => {
+    $$('[data-mv]', h).forEach(b => b.addEventListener('click', () => {
+      const mv = b.dataset.mv; cierraHoja(true);
+      if (mv === 'dejar') return conDeshacer(`🍽️ ${vos ? 'Cenáis' : 'Cenas'} fuera ${diaTexto(f)}`, deshacer);
+      const sobra = pasaCena(c, a, mv === 'correr'); salva(); repinta();
+      const quien = sobra && recetas[L.idDe(sobra.cena)];
+      conDeshacer(`${capital(r.n)}: ${diaTexto(a)}${quien && mv === 'correr' ? ` · ${quien.n} se queda sin día` : ''}`, deshacer);
+    }));
+  });
 }
 function alternaHecho(p, f, c) {
   const s = est(p.id), cs = c === 'cena' && L.COMIDAS.includes('bol') ? ['cena', 'bol'] : [c], quita = !!s.hechos[f + '|' + c];   // la cena se lleva su bol
   for (const cc of cs) {
     const k = f + '|' + cc, ck = p.id + '|' + k;
     if (quita) delete s.hechos[k];
-    else { s.hechos[k] = 1; if (!E.consumidos[ck]) { E.consumidos[ck] = 1; descuentaHueco(efectivo(p).dias.find(d => d.f === f)[cc]); } }
+    else { s.hechos[k] = 1; if (!E.consumidos[ck]) E.consumidos[ck] = descuentaHueco(efectivo(p).dias.find(d => d.f === f)[cc]); }
   }
   const aviso = avisoAcabados();
   tostada(quita ? 'Desmarcado' : aviso ? 'Hecho · ' + aviso.charAt(0).toLowerCase() + aviso.slice(1) : 'Hecho: descontado de la nevera');
@@ -1590,9 +1668,9 @@ function abrirReceta(id, ctx) {
     <div class="macros${una ? ' una' : ''}">${quienes.map(q => m(q, mac[q])).join('')}</div>
     <h3>🥕 Ingredientes</h3>
     <div class="ing-lista"><div class="ing-fila cab${una ? ' una' : ''}"><span>Ingrediente</span>${quienes.map(q => `<span class="c persona-${q.toLowerCase()}">${esc(NOM[q])}</span>`).join('')}</div>${filas}</div>
-    ${r.prep?.length ? `<h3>🧺 Antes de empezar</h3><ul class="prep">${r.prep.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+    ${prepDe(r).length ? `<h3>🧺 Antes de empezar</h3><ul class="prep">${prepDe(r).map(x => `<li>${pasoHTML(x.t, r)}</li>`).join('')}</ul>` : ''}
     ${r.detalle?.length ? `<div class="segmento dos" role="tablist"><button role="tab" data-modo="resumen" aria-selected="${!V.detalle}">Resumen</button><button role="tab" data-modo="detalle" aria-selected="${!!V.detalle}">👩‍🍳 Paso a paso detallado</button></div>` : '<h3>👩‍🍳 Paso a paso</h3>'}
-    <ol class="pasos">${(V.detalle && r.detalle?.length ? (r.cocina?.length === r.detalle.length ? r.cocina : r.detalle) : r.pasos).map(x => `<li><span>${esc(x.t ?? x)}${x.calor || x.tiempo ? `<span class="botones paso-datos">${[x.calor, x.tiempo].filter(Boolean).map(t => `<span class="pill">${esc(t)}</span>`).join('')}</span>` : ''}${x.listo ? `<span class="paso-listo">Punto: ${esc(x.listo.replace(/^\s*(está\s+)?listo\s+cuando\s+/i, ''))}</span>` : ''}</span></li>`).join('') || '<li><span>Sin pasos apuntados.</span></li>'}</ol>
+    <ol class="pasos">${(V.detalle && r.detalle?.length ? (r.cocina?.length === r.detalle.length ? r.cocina : r.detalle) : r.pasos).map(x => `<li><span>${pasoHTML(x.t ?? x, r)}${x.calor || x.tiempo ? `<span class="botones paso-datos">${[x.calor, x.tiempo].filter(Boolean).map(t => `<span class="pill">${esc(t)}</span>`).join('')}</span>` : ''}${x.listo ? `<span class="paso-listo">Punto: ${esc(x.listo.replace(/^\s*(está\s+)?listo\s+cuando\s+/i, ''))}</span>` : ''}</span></li>`).join('') || '<li><span>Sin pasos apuntados.</span></li>'}</ol>
     ${r.truco ? `<div class="aviso"><span class="emo">💡</span><div><b>Truco:</b> ${esc(r.truco)}</div></div>` : ''}
     ${r.fuente?.n ? `<p class="fuente-receta">Inspirada en ${/^https:\/\//.test(r.fuente.url || '') ? `<a href="${esc(r.fuente.url)}" target="_blank" rel="noopener">${esc(r.fuente.n)}</a>` : esc(r.fuente.n)}</p>` : ''}
     ${r.nota ? `<div class="aviso"><span class="emo">💡</span><div>${esc(r.nota)}</div></div>` : ''}
@@ -1631,6 +1709,22 @@ function abrirReceta(id, ctx) {
 // ——— Diseño 5 (Covalente, aprobado el 18/11): la receta a pantalla completa (receta.html) y el modo cocinar (cocinar.html) ———
 // Los pasos de una receta como objetos {t, calor, tiempo, listo, usa}: los de escuela tal cual; los demás, solo con el texto.
 const pasosReceta = r => r.cocina?.length ? r.cocina : (r.detalle?.length ? r.detalle : r.pasos || []).map(t => typeof t === 'string' ? { t } : t);
+// Recetario v3 (26/11): los pasos y «Antes de empezar» llevan marcadores {clave} / {clave:1/2} y aquí se escribe la cantidad de los
+// que cocinan («300 g de pechuga de pollo»). Los mismos pasos en la ficha, en el modo cocinar, al compartir y para el Chef.
+const prepDe = r => (r.prep || []).map(x => typeof x === 'string' ? { t: x } : x).filter(x => x?.t);
+const conCant = (t, r, quienes = L.QUIEN) => L.textoPaso(t, r, quienes, fac, D.productos);
+const pasoHTML = (t, r, quienes = L.QUIEN) => L.trozosPaso(t, r, quienes, fac, D.productos).map(x => x.k ? `<b class="n-cant">${esc(x.t).replace(/(\d|≈) (?=\S)/g, '$1&nbsp;')}</b>` : esc(x.t)).join('');
+// Lo que se usa en un paso: de sus marcadores (con la parte) o, en las recetas de antes, de `usa`.
+const usaDePaso = (x, r) => { const m = L.marcasDe(x.t); return m.length ? m.filter(([k]) => r.ing.some(i => i[0] === k)) : (x.usa || []).map(k => [k, 1]); };
+// La air fryer de cada casa (26/11: «los tiempos nunca se me cumplen, siempre necesito más»): Ajustes → cocina → «La air fryer».
+const AIRFRYER = [[1, 'Como dice la receta'], [1.2, 'Un poco más (+20 %)'], [1.4, 'Bastante más (+40 %)']];
+const esAirfryer = (x, r) => /°C/.test(x.calor || '') && (r.ap === 'airfryer' || /air ?fryer/i.test(x.t)) && !/precalienta/i.test(x.t);
+const tiempoAj = (x, r) => { const f = +E.airfryer || 1; return f > 1 && x.tiempo && esAirfryer(x, r) ? String(x.tiempo).replace(/\d+(?:[.,]\d+)?/g, n => String(Math.round(parseFloat(n.replace(',', '.')) * f))) : x.tiempo; };
+// La receta en texto, con las cantidades: lo usan compartir, «Cómo se hace» en el chat y el Chef.
+function pasosTexto(r, quienes = L.QUIEN) {
+  return { antes: prepDe(r).map(x => conCant(x.t, r, quienes)),
+    pasos: pasosReceta(r).map(x => { const t = tiempoAj(x, r); return conCant(x.t, r, quienes) + (x.calor || t ? ` (${[x.calor, t].filter(Boolean).join(', ')})` : '') + (x.listo ? ` Está hecho cuando: ${sinListo(x.listo).replace(/\.$/, '')}.` : ''); }) };
+}
 const sinListo = t => String(t || '').replace(/^\s*(está\s+)?(hech[oa]|list[oa])\s+cuando\s+/i, '');
 // «12–14 min» → 720 s (el menor); «30 s», «1 h», «2-3 minutos». Sin tiempo claro, 0 (sin temporizador).
 const segundosDe = t => { const m = String(t || '').toLowerCase().replace(/,/g, '.').match(/(\d+(?:\.\d+)?)\s*(?:(?:[–-]|a)\s*\d+(?:\.\d+)?\s*)?(horas?|h|min(?:utos?)?|seg(?:undos?)?|s)\b/); if (!m) return 0; const n = +m[1]; return Math.round(/^h/.test(m[2]) ? n * 3600 : /^s/.test(m[2]) ? n : n * 60); };
@@ -1659,14 +1753,14 @@ function tickReloj() {
   $$('[data-reloj-vivo]').forEach(v => { if (v.dataset.clave === RELOJ.clave) { v.textContent = RELOJ.sonando ? '0:00' : reloj(quedan); v.closest('.n-temporizador')?.classList.toggle('n-fin', RELOJ.sonando); } });
 }
 
-const chipsPaso = (x, clave) => {
-  const seg = segundosDe(x.tiempo);
+const chipsPaso = (x, clave, r) => {
+  const tiempo = r ? tiempoAj(x, r) : x.tiempo, seg = segundosDe(tiempo);
   const c = [x.calor ? `<span class="n-chip">${NI.fuego}${esc(x.calor)}</span>` : '',
-    x.tiempo ? (seg ? `<button type="button" class="n-chip n-reloj" data-reloj="${seg}" data-reloj-clave="${esc(clave)}" aria-label="Poner un temporizador de ${esc(x.tiempo)}">${NI.reloj}${esc(x.tiempo)}</button>` : `<span class="n-chip">${NI.reloj}${esc(x.tiempo)}</span>`) : ''].join('');
+    tiempo ? (seg ? `<button type="button" class="n-chip n-reloj" data-reloj="${seg}" data-reloj-clave="${esc(clave)}" aria-label="Poner un temporizador de ${esc(tiempo)}">${NI.reloj}${esc(tiempo)}</button>` : `<span class="n-chip">${NI.reloj}${esc(tiempo)}</span>`) : ''].join('');
   return c ? `<div class="n-chips">${c}</div>` : '';
 };
 // En la receta, el ingrediente con su nombre de cocina («Aceite en spray»); el de Mercadona es para Compra.
-const NOMBRE_ING = Object.fromEntries('pechuga_pollo:Pechuga de pollo|contramuslo_pollo:Contramuslo de pollo|pavo_filetes:Pechuga de pavo|lomo_cerdo:Lomo de cerdo|entrecot:Entrecot de añojo|anojo_filetes:Filetes de añojo|pavo_lonchas:Pavo en lonchas|salmon:Salmón|gambas:Gambas peladas|merluza:Merluza|huevos:Huevos|claras:Claras de huevo|queso_batido:Queso batido|yogur_proteinas:Yogur +Proteínas|yogur_griego_ligero:Yogur griego ligero|yogur_natural:Yogur natural|kefir:Kéfir|leche_soja:Bebida de soja|queso_burgos:Queso de Burgos|mozzarella_light:Mozzarella light|feta:Queso feta|grana_padano:Grana padano|cottage:Queso cottage|arroz:Arroz integral cocido|pan_integral:Pan integral|wraps:Tortillas integrales|uva:Uva sin semillas|brotes:Brotes tiernos|lechuga_romana:Lechuga romana|champinon:Champiñones laminados|esparragos:Espárragos verdes|pimientos_asados:Pimientos asados|tomate_seco:Tomate seco|aceite_oliva:Aceite de oliva|aceite_spray:Aceite en spray|crema_balsamico:Crema de balsámico|almendras:Almendras|hummus:Hummus|quinoa:Quinoa cocida|duo_canonigos_rucula:Canónigos y rúcula|ensalada_gourmet:Ensalada gourmet|salsa_mostaza_miel:Salsa miel y mostaza|anacardos:Anacardos|tomate_untar:Tomate para untar|pasta_integral:Macarrón integral|jamon_serrano:Jamón serrano|nata_ligera:Nata ligera|lomo_cerdo_tierno:Lomo de cerdo tierno|noquis_pollo_verduras:Ñoquis con pollo|bebida_avena:Bebida de avena|cocktail_frutos_secos:Frutos secos|yogur_prot_arandanos:Yogur +Proteínas arándanos|tomate_frito:Tomate frito|soja_texturizada:Soja texturizada|seitan:Seitán|picada_vacuno:Carne picada de vacuno|aceitunas_negras:Aceitunas negras|piquillos:Pimientos del piquillo|sesamo:Sésamo|vinagre_jerez:Vinagre de Jerez|aceitunas_verdes:Aceitunas verdes|remolacha:Remolacha cocida|crema_cacahuete:Crema de cacahuete|cacao:Cacao puro|huel:Huel|albondigas_patatas:Albóndigas con patatas|frijoles_negros:Frijoles negros|chicharritas:Chicharritas'.split('|').map(x => x.split(':')));
+const NOMBRE_ING = L.NOMBRE_COCINA;
 // «200 g (1 patata)» → la cantidad y, debajo, la equivalencia
 const cantConEquiv = t => { const duro = x => esc(x).replace(/(\d|≈) (?=\S)/g, '$1&nbsp;'), m = /^(.+?) \((.+)\)$/.exec(t); return m ? `${duro(m[1])}<small>${duro(m[2])}</small>` : duro(t); };   // la cifra no se separa de su unidad
 // Una fila de ingrediente: la foto del producto, el nombre (con lo que se usa si falta, o «no hay en casa») y la cantidad de cada uno.
@@ -1675,8 +1769,10 @@ function filaIngrediente(ing, quienes, hay, nota = '') {
   const propio = (hay[ing[0]] || 0) >= necesita * 0.7, sust = !propio && !inf && hayDe(ing[0], hay) >= necesita * 0.7 ? grupoDe(ing[0]).slice(1).find(m => (hay[m] || 0) > 0) : null;
   const extra = propio && (E.casa?.[ing[0]] || 0) < necesita * 0.7 ? (E.casaExtra || []).find(e => equivDe(e)?.k === ing[0]) : null;
   const con = sust ? nombreCorto(D.productos[sust]) : extra ? extra.n : '', falta = !inf && !propio && !sust;
-  const corto = NOMBRE_ING[ing[0]], sub = nota || (con ? 'Con ' + minus(con) : '');
-  return `<li${falta ? ' class="n-falta"' : ''}>${x.foto ? `<img src="${esc(x.foto)}" alt="" loading="lazy" decoding="async">` : '<span class="n-ing-ic" aria-hidden="true"></span>'}${inf ? '' : `<span class="n-hay${falta ? ' n-falta' : ''}"><span class="n-oculto">${falta ? 'Falta' : 'En casa'}</span></span>`}<span class="n-n">${esc(corto || nombreCorto(x))}${sub ? `<small>${esc(sub)}</small>` : ''}</span>${quienes.map(q => { const g = L.gramos(ing, q, fac); return `<span class="n-q n-${q.toLowerCase()}">${quienes.length > 1 ? `<span class="n-oculto">${esc(NOM[q])}: </span>` : ''}${g ? cantConEquiv(L.cantidadTexto(ing[0], g, D.productos)) : '—'}</span>`; }).join('')}</li>`;
+  // La ✕ se explica sola (26/11, «me dicen con una X pero no sé qué significa, porque sí lo tenemos»): dice que la app no lo tiene en
+  // la Nevera y deja apuntarlo con un toque.
+  const vos = L.QUIEN.length > 1, corto = NOMBRE_ING[ing[0]], sub = nota || (con ? 'Con ' + minus(con) : falta ? `No está en ${vos ? 'vuestra' : 'tu'} Nevera de la app` : '');
+  return `<li${falta ? ' class="n-falta"' : ''}>${x.foto ? `<img src="${esc(x.foto)}" alt="" loading="lazy" decoding="async">` : '<span class="n-ing-ic" aria-hidden="true"></span>'}${inf ? '' : `<span class="n-hay${falta ? ' n-falta' : ''}">${falta ? '' : '<span class="n-oculto">En casa</span>'}</span>`}<span class="n-n">${esc(corto || nombreCorto(x))}${sub ? `<small>${esc(sub)}</small>` : ''}${falta && D.productos[ing[0]] ? `<button type="button" class="n-chip n-sitengo" data-sitengo="${esc(ing[0])}" data-g="${Math.round(necesita)}">Sí ${vos ? 'lo tenemos' : 'lo tengo'}</button>` : ''}</span>${quienes.map(q => { const g = L.gramos(ing, q, fac); return `<span class="n-q n-${q.toLowerCase()}">${quienes.length > 1 ? `<span class="n-oculto">${esc(NOM[q])}: </span>` : ''}${g ? cantConEquiv(L.cantidadCocina(ing[0], g, D.productos).replace(/cucharaditas?/, 'cdta.').replace(/cucharadas?/, 'cda.')) : '—'}</span>`; }).join('')}</li>`;   // en la columna estrecha, abreviado
 }
 const cabIngr = (quienes, t) => `<li class="n-cabecera" aria-hidden="true"><span class="n-n">${t}</span>${quienes.map(q => `<span class="n-q n-${q.toLowerCase()}">${esc(NOM[q])}</span>`).join('')}</li>`;
 
@@ -1709,11 +1805,11 @@ function abrirReceta5(id, ctx) {
       <div class="n-redondos">${redondos}</div>
       ${avisos.length ? `<section class="n-seccion">${avisos.map(a => `<p class="n-nota">${AVISO_IC}<span>${a}</span></p>`).join('')}</section>` : ''}
       <section class="n-seccion" aria-label="Lo que aporta">${suma}</section>
-      ${r.prep?.length ? `<section class="n-seccion"><div class="n-antes"><h2>Antes de empezar</h2><ul>${r.prep.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div></section>` : ''}
+      ${prepDe(r).length ? `<section class="n-seccion"><div class="n-antes"><h2>Antes de empezar</h2><ul>${prepDe(r).map(x => `<li>${pasoHTML(x.t, r, quienes)}</li>`).join('')}</ul></div></section>` : ''}
       <section class="n-seccion" aria-labelledby="n-t-ing"><h2 id="n-t-ing">Ingredientes</h2>
         <ul class="n-ingr">${cabIngr(quienes, una ? 'Cantidad' : 'Para los dos')}${r.ing.map(ing => filaIngrediente(ing, quienes, hay)).join('')}${[...(r.otros || []), ...(r.basicos || [])].map(t => `<li><span class="n-n n-otro">${esc(capital(t))}</span></li>`).join('')}</ul></section>
       <section class="n-seccion" aria-labelledby="n-t-pasos"><h2 id="n-t-pasos">Pasos</h2>
-        <ol class="n-pasos">${pasos.map((x, n) => `<li class="n-paso"><span class="n-num" aria-hidden="true">${n + 1}</span><div><p>${esc(x.t)}</p>${chipsPaso(x, r.id + '|' + n)}${x.usa?.length ? `<p class="n-usa">${esc(capital(yJunta(x.usa.map(k => minus(nombreCorto(D.productos[k] || { n: k }))))))}</p>` : ''}${x.listo ? `<p class="n-listo">${NI.check}<span>${esc(capital(sinListo(x.listo)))}</span></p>` : ''}</div></li>`).join('') || '<li class="n-paso"><div><p>Sin pasos apuntados.</p></div></li>'}</ol></section>
+        <ol class="n-pasos">${pasos.map((x, n) => `<li class="n-paso"><span class="n-num" aria-hidden="true">${n + 1}</span><div><p>${pasoHTML(x.t, r, quienes)}</p>${chipsPaso(x, r.id + '|' + n, r)}${x.usa?.length && !L.marcasDe(x.t).length ? `<p class="n-usa">${esc(capital(yJunta(x.usa.map(k => minus(nombreCorto(D.productos[k] || { n: k }))))))}</p>` : ''}${x.listo ? `<p class="n-listo">${NI.check}<span>${esc(capital(sinListo(x.listo)))}</span></p>` : ''}</div></li>`).join('') || '<li class="n-paso"><div><p>Sin pasos apuntados.</p></div></li>'}</ol></section>
       ${r.truco ? `<section class="n-seccion"><div class="n-truco"><h2>El truco</h2><p>${esc(r.truco)}</p></div></section>` : ''}
       ${r.fuente?.n ? `<p class="n-fuente">Inspirada en ${/^https:\/\//.test(r.fuente.url || '') ? `<a href="${esc(r.fuente.url)}" target="_blank" rel="noopener">${esc(r.fuente.n)}</a>` : esc(r.fuente.n)}</p>` : ''}
       ${ctx ? '' : `<section class="n-seccion n-poner" id="n-poner" aria-labelledby="n-t-poner"><h2 id="n-t-poner">Ponerla en el menú</h2><div class="n-poner-campos">
@@ -1724,6 +1820,7 @@ function abrirReceta5(id, ctx) {
     </div>
     ${pasos.length && (r.cocina?.length || r.detalle?.length || pasos.length > 1) ? `<div class="n-fijo"><button type="button" class="n-pastilla" data-rec="cocinar">${NI.play}Empezar a cocinar</button></div>` : ''}
   </article>`, h => {
+    activaSiTengo(h);
     const menuEl = $('#n-rec-menu', h), botonMas = $('[data-rec="menu-mas"]', h);
     const cierraMenu = () => { menuEl.hidden = true; botonMas.setAttribute('aria-expanded', 'false'); };
     $$('[data-reloj]', h).forEach(b => b.addEventListener('click', () => { ponReloj(+b.dataset.reloj, r.n, b.dataset.relojClave); tostada(`Temporizador: ${b.textContent.trim()}`); }));
@@ -1763,49 +1860,79 @@ function abrirReceta5(id, ctx) {
   }, { pantalla: true });
 }
 
+// El toque de «Sí lo tenemos»: a la Nevera con lo que pide la receta, y la fila pasa a «en casa» sin cerrar nada.
+function activaSiTengo(h) {
+  $$('[data-sitengo]', h).forEach(b => b.addEventListener('click', e => {
+    e.stopPropagation();
+    const k = b.dataset.sitengo, g = +b.dataset.g || D.productos[k]?.util || 0;
+    E.casa[k] = Math.max(E.casa[k] || 0, g); alta(k);
+    if (E.noHay?.[k]) delete E.noHay[k];
+    E.pendientes = (E.pendientes || []).filter(x => x.k !== k);
+    salva();
+    const li = b.closest('li'); li?.classList.remove('n-falta'); li?.querySelector('.n-hay')?.classList.remove('n-falta');
+    const peq = b.parentElement?.querySelector('small'); if (peq && /Nevera/.test(peq.textContent)) peq.textContent = 'Apuntado en la Nevera';
+    b.hidden = true; tostada(`${capital(nombreCorto(D.productos[k]))}: en la Nevera`);
+  }));
+}
 // El modo cocinar: un paso cada vez, con el calor, el temporizador, cómo saber que está hecho, lo que se usa y lo que viene después.
 // La pantalla no se apaga mientras está abierto (si el móvil lo permite).
 async function mantenDespierta() { try { if (!V.despierta && navigator.wakeLock) { V.despierta = await navigator.wakeLock.request('screen'); V.despierta.addEventListener?.('release', () => { V.despierta = null; }); } } catch { V.despierta = null; } }
-function abrirCocinar(id, ctx, paso = 0) {
+function abrirCocinar(id, ctx, paso) {
   const r = recetas[id];
   if (!r) return;
-  const pasos = pasosReceta(r);
+  const pasos = pasosReceta(r), prep = prepDe(r);
   if (!pasos.length) return abrirReceta5(id, ctx);
-  const n = Math.max(0, Math.min(paso, pasos.length - 1)), x = pasos[n], sig = pasos[n + 1], ultimo = !sig;
-  const quienes = ctx?.q ? [ctx.q] : L.QUIEN, hay = hayEnCasa(), clave = r.id + '|' + n, seg = segundosDe(x.tiempo), mio = !!RELOJ.fin && RELOJ.clave === clave;
-  const usa = (x.usa || []).map(k => r.ing.find(i => i[0] === k)).filter(Boolean);
+  // 26/11: primero «Antes de empezar» (paso -1), para que nada de lo que hay que cortar o preparar aparezca a mitad de receta.
+  if (paso == null) paso = prep.length ? -1 : 0;
+  const n = Math.max(prep.length ? -1 : 0, Math.min(paso, pasos.length - 1)), antes = n < 0, x = antes ? null : pasos[n], sig = pasos[n + 1], ultimo = !sig;
+  const quienes = ctx?.q ? [ctx.q] : L.QUIEN, hay = hayEnCasa(), clave = r.id + '|' + n, tiempo = x ? tiempoAj(x, r) : '', seg = segundosDe(tiempo), mio = !!RELOJ.fin && RELOJ.clave === clave;
   const p = ctx?.plan ? planes().find(y => y.id === ctx.plan) : null, hecho = p ? !!est(p.id).hechos[ctx.f + '|' + ctx.c] : false;
+  // Lo que se usa en este paso, con la cantidad de los que cocinan (la parte, si es la mitad…).
+  const usa = x ? usaDePaso(x, r).map(([k, parte]) => { const ing = r.ing.find(i => i[0] === k), g = quienes.reduce((s, q) => s + (L.gramos(ing, q, fac) || 0), 0) * parte, pr = D.productos[k] || { n: k };
+    return g ? `<li>${pr.foto ? `<img src="${esc(pr.foto)}" alt="" loading="lazy" decoding="async">` : '<span class="n-ing-ic" aria-hidden="true"></span>'}<span class="n-n">${esc(capital(L.cantidadConNombre(k, g, D.productos)))}</span></li>` : ''; }).join('') : '';
+  const cuerpo = antes ? `<p class="n-coc-texto">Prepáralo todo antes de encender nada.</p>
+      <section class="n-seccion"><div class="n-antes"><ul>${prep.map(y => `<li>${pasoHTML(y.t, r, quienes)}</li>`).join('')}</ul></div></section>`
+    : `<p class="n-coc-texto">${pasoHTML(x.t, r, quienes)}</p>
+      ${x.calor ? `<div class="n-chips"><span class="n-chip">${NI.fuego}${esc(x.calor)}</span></div>` : ''}
+      ${seg ? `<div class="n-temporizador"><div class="n-t"><b data-reloj-vivo="${reloj(seg)}" data-clave="${esc(clave)}" aria-live="off">${reloj(mio ? Math.ceil((RELOJ.fin - Date.now()) / 1000) : seg)}</b><span>${esc(rangoTiempo(tiempo))}${tiempo !== x.tiempo ? ' · con vuestra air fryer' : ''}</span></div>
+        <button type="button" data-coc="reloj" aria-label="${mio ? 'Parar el temporizador' : `Empezar el temporizador de ${esc(tiempo)}`}">${mio ? NI.cerrar : NI.play}</button></div>
+        ${/precalienta/i.test(x.t) ? '' : `<div class="n-chips"><button type="button" class="n-chip n-mas-tiempo" data-coc="mas">${NI.reloj}Le falta: 2 minutos más</button></div>`}` : tiempo ? `<div class="n-chips"><span class="n-chip">${NI.reloj}${esc(tiempo)}</span></div>` : ''}
+      ${x.listo ? `<div class="n-listo-caja">${NI.check}<div><b>Está hecho cuando…</b><p>${esc(capital(sinListo(x.listo)))}</p></div></div>` : ''}
+      ${usa ? `<section class="n-seccion" aria-labelledby="n-t-usa"><h2 id="n-t-usa">En este paso</h2><ul class="n-ingr n-usa-lista">${usa}</ul></section>` : ''}`;
+  const despues = sig ? `<section class="n-seccion" aria-labelledby="n-t-luego"><h2 id="n-t-luego">${seg ? 'Mientras se hace' : antes ? 'Y luego' : 'Lo siguiente'}</h2><div class="n-despues"><span class="n-txt"><small>Paso ${n + 2}</small><b>${(() => { const s = conCant(sig.t, r, quienes); return esc(s.length > 140 ? s.slice(0, 137).replace(/\s+\S*$/, '') + '…' : s); })()}</b></span></div></section>`
+    : r.truco ? `<section class="n-seccion"><div class="n-truco"><h2>El truco</h2><p>${esc(r.truco)}</p></div></section>` : '';
   const html = `<div class="n-cocinar">
     <div class="n-coc-cab"><button type="button" class="n-boton-c" data-coc="salir" aria-label="Salir del modo cocinar">${NI.cerrar}</button>
-      <h1 id="n-coc-t">Paso ${n + 1} de ${pasos.length}<span>${esc(r.n)}</span></h1>
+      <h1 id="n-coc-t">${antes ? 'Antes de empezar' : `Paso ${n + 1} de ${pasos.length}`}<span>${esc(r.n)}</span></h1>
       <button type="button" class="n-boton-c" data-coc="ing" aria-label="Ver los ingredientes">${NI.lista}</button>
-      <div class="n-progreso" role="img" aria-label="Paso ${n + 1} de ${pasos.length}">${pasos.map((_, i) => `<i${i <= n ? ' class="n-ya"' : ''}></i>`).join('')}</div></div>
-    <div class="n-coc-cuerpo">
-      <p class="n-coc-texto">${esc(x.t)}</p>
-      ${x.calor ? `<div class="n-chips"><span class="n-chip">${NI.fuego}${esc(x.calor)}</span></div>` : ''}
-      ${seg ? `<div class="n-temporizador"><div class="n-t"><b data-reloj-vivo="${reloj(seg)}" data-clave="${esc(clave)}" aria-live="off">${reloj(mio ? Math.ceil((RELOJ.fin - Date.now()) / 1000) : seg)}</b><span>${esc(rangoTiempo(x.tiempo))}</span></div>
-        <button type="button" data-coc="reloj" aria-label="${mio ? 'Parar el temporizador' : `Empezar el temporizador de ${esc(x.tiempo)}`}">${mio ? NI.cerrar : NI.play}</button></div>` : x.tiempo ? `<div class="n-chips"><span class="n-chip">${NI.reloj}${esc(x.tiempo)}</span></div>` : ''}
-      ${x.listo ? `<div class="n-listo-caja">${NI.check}<div><b>Está hecho cuando…</b><p>${esc(capital(sinListo(x.listo)))}</p></div></div>` : ''}
-      ${usa.length ? `<section class="n-seccion" aria-labelledby="n-t-usa"><h2 id="n-t-usa">En este paso</h2><ul class="n-ingr">${cabIngr(quienes, 'Ingrediente')}${usa.map(i => filaIngrediente(i, quienes, hay)).join('')}</ul></section>` : ''}
-      ${sig ? `<section class="n-seccion" aria-labelledby="n-t-luego"><h2 id="n-t-luego">${seg ? 'Mientras se hace' : 'Lo siguiente'}</h2><div class="n-despues"><span class="n-txt"><small>Paso ${n + 2}</small><b>${esc(sig.t.length > 140 ? sig.t.slice(0, 137).replace(/\s+\S*$/, '') + '…' : sig.t)}</b></span></div></section>`
-        : r.truco ? `<section class="n-seccion"><div class="n-truco"><h2>El truco</h2><p>${esc(r.truco)}</p></div></section>` : ''}
-    </div>
-    <nav class="n-fijo n-dos" aria-label="Pasos"><button type="button" class="n-circulo" data-coc="antes" aria-label="${n ? 'Paso anterior' : 'Volver a la receta'}">${NI.volver}</button>
-      <button type="button" class="n-pastilla" data-coc="sig">${ultimo ? (p && !hecho ? `${NI.check}Terminado` : `${NI.check}Terminar`) : `Siguiente paso${NI.sigue}`}</button></nav></div>`;
+      <div class="n-progreso" role="img" aria-label="${antes ? 'Antes de empezar' : `Paso ${n + 1} de ${pasos.length}`}">${pasos.map((_, i) => `<i${i <= n ? ' class="n-ya"' : ''}></i>`).join('')}</div></div>
+    <div class="n-coc-cuerpo">${cuerpo}${despues}</div>
+    <nav class="n-fijo n-dos" aria-label="Pasos"><button type="button" class="n-circulo" data-coc="antes" aria-label="${n > (prep.length ? -1 : 0) ? 'Paso anterior' : 'Volver a la receta'}">${NI.volver}</button>
+      <button type="button" class="n-pastilla" data-coc="sig">${antes ? `Todo listo: paso 1${NI.sigue}` : ultimo ? (p && !hecho ? `${NI.check}Terminado` : `${NI.check}Terminar`) : `Siguiente paso${NI.sigue}`}</button></nav></div>`;
+  const primero = prep.length ? -1 : 0;
   const activa = h => {
+    activaSiTengo(h);
     $$('[data-coc]', h).forEach(b => b.addEventListener('click', () => {
       const a = b.dataset.coc;
-      if (a === 'salir' || (a === 'antes' && !n)) abrirReceta5(id, ctx);
+      if (a === 'salir' || (a === 'antes' && n <= primero)) abrirReceta5(id, ctx);
       if (a === 'ing') { abrirReceta5(id, ctx); requestAnimationFrame(() => $('#n-t-ing')?.scrollIntoView({ block: 'start' })); }
-      if (a === 'antes' && n) abrirCocinar(id, ctx, n - 1);
+      if (a === 'antes' && n > primero) abrirCocinar(id, ctx, n - 1);
       if (a === 'sig') {
-        if (!ultimo) return abrirCocinar(id, ctx, n + 1);
+        if (!ultimo || antes) return abrirCocinar(id, ctx, n + 1);
         cierraHoja();
         if (p && !hecho) alternaHecho(p, ctx.f, ctx.c); else tostada('¡Que aproveche!');
       }
       if (a === 'reloj') {
         if (RELOJ.fin && RELOJ.clave === clave) paraReloj();
         else { ponReloj(seg, `${r.n} · paso ${n + 1}`, clave); b.innerHTML = NI.cerrar; b.setAttribute('aria-label', 'Parar el temporizador'); }
+      }
+      // «Le falta»: 2 minutos más al temporizador de este paso (o uno nuevo de 2 minutos si ya sonó o no estaba puesto).
+      if (a === 'mas') {
+        if (RELOJ.fin && RELOJ.clave === clave && !RELOJ.sonando) { RELOJ.fin += 120000; tickReloj(); }
+        else ponReloj(120, `${r.n} · paso ${n + 1} · 2 min más`, clave);
+        E.masTiempo = [...(E.masTiempo || []), { r: r.id, paso: n, f: hoy(), af: esAirfryer(x, r) }].slice(-30);   // para ver si la air fryer de la casa va más lenta
+        salva(); tostada('2 minutos más');
+        const bb = $('[data-coc="reloj"]', h); if (bb) { bb.innerHTML = NI.cerrar; bb.setAttribute('aria-label', 'Parar el temporizador'); }
       }
     }));
     // Deslizar a los lados para cambiar de paso.
@@ -1814,7 +1941,7 @@ function abrirCocinar(id, ctx, paso = 0) {
     zona.addEventListener('touchend', e => {
       if (x0 == null) return; const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0; x0 = null;
       if (Math.abs(dx) < 70 || Math.abs(dy) > Math.abs(dx) * .6) return;
-      if (dx < 0 && !ultimo) abrirCocinar(id, ctx, n + 1); else if (dx > 0 && n) abrirCocinar(id, ctx, n - 1);
+      if (dx < 0 && (!ultimo || antes)) abrirCocinar(id, ctx, n + 1); else if (dx > 0 && n > primero) abrirCocinar(id, ctx, n - 1);
     });
     $('[data-coc="sig"]', h).focus({ preventScroll: true });
     mantenDespierta();
@@ -2953,11 +3080,11 @@ const textoCompra = r => [`Compra del ${new Date(r.f).toLocaleDateString('es-ES'
 
 // La receta en texto para mandarla (WhatsApp, notas…): cantidades de una ración, el paso a paso más completo y el truco.
 function recetaParaCompartir(r) {
-  const q = L.QUIEN[0], g = ing => { const x = L.gramos(ing, q, fac); return x ? cantidadCasa(ing[0], x) : ''; };
-  const ings = [...r.ing.map(ing => `• ${nombreCorto(D.productos[ing[0]] || { n: ing[0] }).replace(/\s*\([^)]*\)/g, '')}${g(ing) ? ' · ' + g(ing).replace(/^≈\s*/, '') : ''}`), ...[...(r.otros || []), ...(r.basicos || [])].map(t => `• ${t}`)];
-  const pasos = r.detalle?.length ? r.detalle : r.pasos || [];
-  return [`${emojiReceta(r)} ${r.n}`, `${APARATO[r.ap] || 'Cocina'} · ${r.min} min`, '', 'Ingredientes (1 ración):', ...ings,
-    ...(r.prep?.length ? ['', 'Antes de empezar:', ...r.prep.map(x => `• ${x}`)] : []),
+  const qs = L.QUIEN, g = ing => qs.reduce((s, q) => s + (L.gramos(ing, q, fac) || 0), 0);
+  const ings = [...r.ing.filter(ing => g(ing)).map(ing => `• ${capital(L.cantidadConNombre(ing[0], g(ing), D.productos))}`), ...[...(r.otros || []), ...(r.basicos || [])].map(t => `• ${t}`)];
+  const { antes, pasos } = pasosTexto(r, qs);
+  return [`${emojiReceta(r)} ${r.n}`, `${APARATO[r.ap] || 'Cocina'} · ${r.min} min`, '', `Ingredientes (${qs.length > 1 ? `para ${qs.length}` : '1 ración'}):`, ...ings,
+    ...(antes.length ? ['', 'Antes de empezar:', ...antes.map(x => `• ${x}`)] : []),
     '', 'Paso a paso:', ...pasos.map((x, i) => `${i + 1}. ${x}`), ...(r.truco ? ['', `💡 ${r.truco}`] : []), '', '— NutriHome'].join('\n');
 }
 async function compartirTexto(titulo, txt, copiado) {
@@ -3780,7 +3907,11 @@ function vNosotros() {
       <p class="nota" style="margin:6px 0 10px">Toca para quitar o poner. Las recetas que necesitan algo que no ${varios ? 'tenéis' : 'tienes'} no salen en el menú.</p>
       <div class="botones">${APARATOS_CASA.map(([k, n]) => `<button class="chip" data-aparato="${k}" aria-pressed="${aparatosCasa().includes(k)}">${esc(n.replace(/^\S+\s/, ''))}</button>`).join('')}</div>
       ${(() => { const n = platosSinAparato(planActivo()).length; return n ? `<p class="nota" style="margin:10px 0 0">${n} plato${n > 1 ? 's' : ''} de esta semana no se ${n > 1 ? 'pueden' : 'puede'} hacer. <button class="ver-todo" id="b-cambiar-sinap">Cambiar${n > 1 ? 'los' : 'lo'}</button></p>` : ''; })()}</div>
-`],
+${aparatosCasa().includes('airfryer') ? `    <div class="tarjeta perfil"><h3>La air fryer</h3>
+      <p class="nota" style="margin:6px 0 10px">Si a ${varios ? 'vuestra' : 'tu'} air fryer siempre le falta tiempo, los tiempos de las recetas y el temporizador se alargan solos.</p>
+      <div class="botones" role="group" aria-label="Tiempos de la air fryer">${AIRFRYER.map(([v, n]) => `<button class="chip" data-airfryer="${v}" aria-pressed="${(+E.airfryer || 1) === v}">${esc(n)}</button>`).join('')}</div>
+      ${(E.masTiempo || []).filter(x => x.af).length >= 3 && (+E.airfryer || 1) < 1.4 ? `<p class="nota" style="margin:10px 0 0">Habéis pedido «2 minutos más» ${(E.masTiempo || []).filter(x => x.af).length} veces en la air fryer: quizá os va mejor «${esc(AIRFRYER.find(([v]) => v > (+E.airfryer || 1))[1])}».</p>` : ''}</div>
+` : ''}`],
     privacidad: ['Privacidad', privacidadHTML(amiga)],
     movil: ['Sincronización', `    <div class="tarjeta perfil"><h3>☁️ Sincronización</h3><p class="nota" style="margin:8px 0 0">${servidor() ? (V.sync === 'ok' ? `Todos los móviles de casa comparten lo mismo a través del servidor. Última vez: ${V.syncHora ? V.syncHora.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }) : '—'}.` : V.sync === 'error' ? `No llego al servidor (${esc(V.syncError)}). Lo guardado se sube en cuanto vuelva la conexión.` : 'Conectando con el servidor de casa…') : 'Sin servidor todavía: lo guardado está solo en este móvil.'}</p></div>
     <div class="tarjeta perfil"><h3>📱 Este móvil</h3>
@@ -3817,6 +3948,11 @@ function vNosotros() {
     <p class="nota creditos">Fotos de los platos: Pexels (fotos libres). Pueden no ser exactamente vuestra receta.</p>`;
   }
   $$('[data-ajuste]').forEach(b => b.addEventListener('click', () => { V.ajuste = b.dataset.ajuste; vNosotros(); window.scrollTo({ top: 0 }); }));
+  $$('[data-airfryer]').forEach(b => b.addEventListener('click', () => {
+    E.airfryer = +b.dataset.airfryer; salva();
+    $$('[data-airfryer]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+    tostada(E.airfryer > 1 ? `Tiempos de air fryer: +${Math.round((E.airfryer - 1) * 100)} %` : 'Tiempos de air fryer: como dicen las recetas');
+  }));
   $$('[data-aparato]').forEach(b => b.addEventListener('click', () => {
     const a = b.dataset.aparato, ahora = aparatosCasa();
     fijaAparatos(ahora.includes(a) ? ahora.filter(x => x !== a) : [...ahora, a]);
@@ -4619,8 +4755,8 @@ function activaHoy5(p, d) {
 // La receta explicada en el chat al momento (sin esperar al Chef): cantidades de cada uno y el paso a paso.
 function explicaAqui(r, pregunta) {
   const ing = r.ing.filter(x => !infinito(x[0]) || L.gramos(x, L.QUIEN[0], fac) >= 5).map(x => `· ${nombreCorto(D.productos[x[0]] || { n: x[0] })}: ${L.QUIEN.map(q => { const g = L.gramos(x, q, fac); return g ? (L.QUIEN.length > 1 ? `${NOM[q]} ` : '') + L.cantidadTexto(x[0], g, D.productos) : null; }).filter(Boolean).join(' · ')}`);
-  const pasos = (r.detalle?.length ? r.detalle : r.pasos).map((x, n) => `${n + 1}. ${x}`);
-  const texto = [`${r.n} · ${r.min} min · ${APARATO[r.ap] || 'cocina'}`, '', 'Ingredientes', ...ing, ...(r.prep?.length ? ['', 'Antes de empezar', ...r.prep.map(x => '· ' + x)] : []), '', 'Paso a paso', ...pasos, ...(r.truco ? ['', 'Truco: ' + r.truco] : []), '', 'Si te atascas en algún paso, pregúntame.'].join('\n');
+  const pt = pasosTexto(r), pasos = pt.pasos.map((x, n) => `${n + 1}. ${x}`);
+  const texto = [`${r.n} · ${r.min} min · ${APARATO[r.ap] || 'cocina'}`, '', 'Ingredientes', ...ing, ...(pt.antes.length ? ['', 'Antes de empezar', ...pt.antes.map(x => '· ' + x)] : []), '', 'Paso a paso', ...pasos, ...(r.truco ? ['', 'Truco: ' + r.truco] : []), '', 'Si te atascas en algún paso, pregúntame.'].join('\n');
   E.charla = [...(E.charla || []), { id: uid(), q: pregunta, r: texto, t: new Date().toISOString(), local: true }].slice(-40);
   salva(); if (esChat()) vClaude(); else location.hash = 'claude';
 }
@@ -4638,7 +4774,7 @@ function recetasParaPregunta(texto, pe, h) {
 // La receta entera para el Chef: ingredientes con la cantidad de cada uno y los pasos.
 const recetaParaChef = r => ({ id: r.id, nombre: r.n, aparato: APARATO[r.ap] || r.ap, minutos: r.min,
   ingredientes: r.ing.map(i => ({ producto: nombreCorto(D.productos[i[0]] || { n: i[0] }), ...Object.fromEntries(L.QUIEN.map(q => [NOM[q], L.gramos(i, q, fac) ? L.cantidadTexto(i[0], L.gramos(i, q, fac), D.productos) : '—'])) })),
-  otros: [...(r.otros || []), ...(r.basicos || [])], antesDeEmpezar: r.prep || [], pasos: r.pasos, truco: r.truco || '' });
+  otros: [...(r.otros || []), ...(r.basicos || [])], ...(({ antes, pasos }) => ({ antesDeEmpezar: antes, pasos, cantidadesDeLosPasos: `para ${L.QUIEN.map(q => NOM[q]).join(' y ')} juntos` }))(pasosTexto(r)), truco: r.truco || '' });
 // Para el Chef: si la receta sale con lo que hay en casa (lo principal y la cantidad para los dos) o qué hay que comprar.
 function conLoDeCasa(r) {
   if (!E.casa) return '';
@@ -4667,7 +4803,7 @@ function contextoParaClaude(texto = '') {
     antojosDeLaSemana: compraElegida()?.antojos?.map(a => `${a.t} (${vecesTxt(a.veces || 1)})`) || null,
     recetasPropias: (E.propias || []).map(r => r.n),
     // De 4 días antes (para no repetir) a 8 después, aunque cambie de semana: un menú de 5 días cae muchas veces entre dos.
-    menuSemanaEntera: planes().flatMap(pl => efectivo(pl).dias).filter(d => d.f >= masDias(h, -4) && d.f <= finMenu(h)).map(d => ({ dia: `${DL[fecha(d.f).getDay()]} ${d.f}${d.f === h ? ' (hoy)' : d.f === masDias(h, -1) ? ' (ayer)' : ''}`, ...Object.fromEntries(L.COMIDAS.map(c => [c, plato(d[c])])) })),
+    menuSemanaEntera: planes().flatMap(pl => efectivo(pl).dias.map(d => ({ d, af: est(pl.id).antesFuera || {} }))).filter(({ d }) => d.f >= masDias(h, -4) && d.f <= finMenu(h)).map(({ d, af }) => ({ dia: `${DL[fecha(d.f).getDay()]} ${d.f}${d.f === h ? ' (hoy)' : d.f === masDias(h, -1) ? ' (ayer)' : ''}`, ...Object.fromEntries(L.COMIDAS.map(c => [c, plato(d[c]) + (d[c]?.fuera && af[d.f + '|' + c]?.v && recetas[L.idDe(af[d.f + '|' + c].v)] ? ` (tocaba: ${recetas[L.idDe(af[d.f + '|' + c].v)].n})` : '')])) })),
     recetasCompletas: pideMucho(texto) ? [] : recetasParaPregunta(texto, pe, h).map(recetaParaChef),   // para un menú entero basta con la lista de recetas
     notasDeLaCasa: E.notasChef || [],   // lo que nos han dicho de sus costumbres: vale siempre
     todasLasRecetas: Object.values(recetas).filter(r => !r.retirada).map(r => `${r.id}: ${r.n} (${(r.tipo || []).join('/')})${conLoDeCasa(r)}${r.soloEnsalada ? (r.acomp ? ' [acompañamiento: no vale solo como comida o cena]' : ' [solo ensalada: no vale sola como comida o cena]') : ''}${r.noche ? ' [se prepara la noche antes]' : ''}${dietaOk(r, 'vegana') ? ' [vegana]' : dietaOk(r, 'vegetariana') ? ' [vegetariana]' : ''}${kcalProt(r)}${sePuedeHacer(r) ? '' : ' [no tienen el aparato]'}${noHabitual(r).length ? ` [NO LO COMPRAN: ${noHabitual(r).map(nombreFalta).join(', ')}]` : ''}`),
@@ -4708,6 +4844,7 @@ function textoAccion(a) {
   if (a.tipo === 'acabado') return `Se ha acabado «${a.producto}»: quitarlo de la nevera y apuntarlo en la compra`;
   if (a.tipo === 'apuntar') return `Apuntar «${a.producto}» en la compra`;
   if (a.tipo === 'fuera') return `${L.NOMBRE_COMIDA[a.comida] || a.comida} fuera (${a.dia})`;
+  if (a.tipo === 'mover') return `Cena del ${a.de} fuera y esa cena, ${a.a ? 'al ' + a.a : 'al día siguiente'}${a.modo === 'cambiar' ? '' : ' (las demás, un día más tarde)'}`;
   if (a.tipo === 'cambiar') return `🔄 Poner «${recetas[a.receta]?.n || a.receta}» (${L.NOMBRE_COMIDA[a.comida] || a.comida}, ${a.dia})`;
   return 'Hacerlo';
 }
@@ -4743,6 +4880,7 @@ function recetaDelChef(a) {
   const r = { id: 'p-' + uid(), n: capital(String(a.nombre).slice(0, 90)), e: a.emoji || L.emojiDe(a.nombre + ' ' + ingT), tipo: tipos.length ? tipos : ['comida', 'cena'],
     ap: aparatoDe(a.aparato), soloEnsalada: a.acompanamiento ? true : undefined, acomp: a.acompanamiento ? true : undefined, min: Math.max(1, parseInt(a.minutos, 10) || 15), prot: 'propia',
     ing: x.ing, otros: x.otros, basicos: x.basicos, pasos: x.pasos.length ? x.pasos : (a.pasos || []), detalle: (a.detalle || []).map(x => String(x).replace(/^\s*\d+[.)]\s*/, '')).slice(0, 20), truco: a.truco ? String(a.truco) : undefined,
+    prep: (Array.isArray(a.antes) ? a.antes : []).map(x => String(x).replace(/^\s*(?:[-•·]|\d+[.)])\s*/, '').trim()).filter(Boolean).slice(0, 15),   // 26/11: lo que se prepara antes, con cortes y cantidades
     txt: { ing: ingT, pasos: (a.pasos || []).join('\n') }, propia: true, chef: true, creada: new Date().toISOString() };
   if (!r.ing.length && !r.otros?.length) return null;
   r.foto = fotosPara(r)[0] || undefined;
@@ -4790,6 +4928,17 @@ function haceAccion(a) {
     salva(); autoMenu(); return `${a.producto}: a la próxima compra`;
   }
   if (a.tipo === 'apuntar' && a.producto) { const k = productoDe(a.producto); apuntaProxima(k ? { k, n: nombreCorto(D.productos[k]) } : { texto: capital(a.producto), n: capital(a.producto) }); salva(); return `${a.producto}: en la compra`; }
+  if (a.tipo === 'mover' && a.de) {   // 26/11: «cenamos fuera ayer, pásame esa cena a hoy»: la app hace lo mismo que el botón
+    const x = diaMenu(a.de); if (!x) { tostada('Ese día no está en el menú'); return null; }
+    const s = est(x.p.id), k = a.de + '|cena', ya = x.d.cena?.fuera, antes = ya ? s.antesFuera?.[k] : { v: x.d.cena, bol: x.d.bol };
+    const c = antes?.v && recetas[L.idDe(antes.v)] ? { cena: antes.v, bol: antes.bol } : a.receta && recetas[a.receta] ? { cena: a.receta } : null;
+    if (!ya) alternaFuera(x.p, a.de, 'cena', true);
+    if (!c) { salva(); repinta(); return 'Cena fuera'; }
+    const destino = a.a && diaMenu(a.a) && cenaMovible(diaMenu(a.a)) ? a.a : destinoCena(a.de);
+    if (!destino) { salva(); repinta(); return 'Cena fuera (no hay otro día libre en el menú)'; }
+    const sobra = pasaCena(c, destino, a.modo !== 'cambiar'); salva(); repinta();
+    return `${recetas[L.idDe(c.cena)].n}: ${diaTexto(destino)}${sobra && recetas[L.idDe(sobra.cena)] ? ` · ${recetas[L.idDe(sobra.cena)].n} se queda sin día` : ''}`;
+  }
   if (a.tipo === 'fuera' && a.dia && a.comida) { const pl = planes().find(x => x.dias.some(d => d.f === a.dia)); if (!pl) return null; const v = efectivo(pl).dias.find(d => d.f === a.dia)[a.comida]; if (!(v && v.fuera)) alternaFuera(pl, a.dia, a.comida); return `${L.NOMBRE_COMIDA[a.comida] || a.comida}: fuera`; }
   if (a.tipo === 'nota' && a.texto) {   // una costumbre de la casa: el Chef la tiene en cuenta siempre
     E.notasChef = [...(E.notasChef || []).filter(t => L.parecido(t, a.texto) < 0.8), String(a.texto).slice(0, 200)].slice(-20);
