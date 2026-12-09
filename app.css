@@ -1364,13 +1364,6 @@ body.con-chat.con-receta main { padding-bottom: 262px; }
 details.carro-plegado > summary { list-style: none; cursor: pointer; }
 details.carro-plegado > summary::-webkit-details-marker { display: none; }
 
-
-/* Texto justificado (27/11/2026, orden de la casa). Solo texto corrido de más de una línea; fuera titulares,
-   botones, etiquetas, cifras, tablas y las listas de ingredientes y pasos. Provisional: Covalente lo pasa a su capa. */
-html .nota:not(:is(.vacio, .n-vacio, .puerta, .chat-hola, .anillo-caja, .objetivos, .tabla-n, .transcripcion, .emparejados) *),
-html .n-nota, html .n-aviso, html .n-pista, html .cena-aviso, html .n-truco p, html .n-coc-texto,
-html .n-msg p, html .n-hola p, html .n-ajuste-pagina ul.prep li, html .privacidad-bienvenida ul.prep li,
-html .hoja > p {
-  text-align: justify; hyphens: auto; -webkit-hyphens: auto;
-}
-html .emparejados .par .nota, html .n-cerrada { text-align: start; }
+/* Para qué receta va cada cosa de la compra (09/12/2026). Provisional: Covalente lo pasa a su capa. */
+.n5 .n-compra .n-lista > .n-fila, .n5 .n-compra .n-fila .n-txt { min-width: 0; }
+.n5 .n-compra .n-uso { display: block; margin-top: 2px; font-size: 13px; line-height: 1.3; color: var(--n-verde, #0E8043); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

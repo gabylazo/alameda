@@ -774,3 +774,14 @@ html.n5 .puerta p { color: var(--n-gris); font-weight: 400; }
 :root.n5 .puerta input:focus { outline: 2px solid var(--n-verde); outline-offset: 2px; }
 /* El error con su hueco guardado (una línea), para que el botón no salte al aparecer */
 html.n5 .puerta .error { min-height: 21px; margin: 0 0 16px; color: var(--n-naranja-hondo); font-size: 14.5px; line-height: 21px; font-weight: 500; }
+
+/* ——— Texto justificado (27/11/2026, regla de la casa; pasado de app.css a esta capa el 1/12, mismas reglas) ———
+   Solo texto corrido de más de una línea; fuera titulares, botones, etiquetas, cifras, tablas y las listas de ingredientes y pasos.
+   Con «html» delante y sin .n5, como estaba: vale también en las pantallas que no llevan n-. */
+html .nota:not(:is(.vacio, .n-vacio, .puerta, .chat-hola, .anillo-caja, .objetivos, .tabla-n, .transcripcion, .emparejados) *),
+html .n-nota, html .n-aviso, html .n-pista, html .cena-aviso, html .n-truco p, html .n-coc-texto,
+html .n-msg p, html .n-hola p, html .n-ajuste-pagina ul.prep li, html .privacidad-bienvenida ul.prep li,
+html .hoja > p {
+  text-align: justify; hyphens: auto; -webkit-hyphens: auto;
+}
+html .emparejados .par .nota, html .n-cerrada { text-align: start; }

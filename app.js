@@ -165,6 +165,7 @@ const sePuedeHacer = r => !r || !r.ap || r.ap === 'sin' || aparatosCasa().includ
 const nombreAparato = a => ((APARATOS_CASA.find(([k]) => k === a) || [a, APARATO[a] || a])[1]).replace(/^\S+\s/, '').toLowerCase();
 // ——— Novedades: lo nuevo de cada versión sale una vez en cada móvil (y queda en el perfil). Al publicar algo que se ve, se añade aquí ———
 const NOVEDADES = [   // la más nueva, arriba
+  { id: 'para-que-receta', fecha: '2026-12-09', emo: '', titulo: 'Cada cosa, con su receta', texto: 'En la lista de la compra, cada producto dice en qué comida se usa. La verdura y la carne que no van en ninguna receta ya no entran solas: están en «No van en ninguna receta», por si las queréis igual. Y el Chef puede quitar de la lista lo que no se usa.', ir: 'compra', foco: '#sin-receta' },
   { id: 'justificado', fecha: '2026-11-27', emo: '', titulo: 'Textos justificados', texto: 'Los textos largos de la app ahora van justificados, con los márgenes rectos.', ir: 'hoy' },
   { id: 'huel-diario', fecha: '2026-11-26', emo: '', origen: true, titulo: 'Huel en la merienda, cada día', texto: 'Quien toma Huel lo tiene ahora todos los días en la merienda, cambiando la forma: con agua y canela, en batido con bebida de avena o en bizcocho de taza. Nunca la misma dos días seguidos.', ir: 'hoy' },
   { id: 'recetas-cantidades', fecha: '2026-11-26', emo: '', titulo: 'Cada paso dice cuánto y cómo', texto: 'Las recetas están reescritas: lo que hay que cortar o preparar va todo en «Antes de empezar», con el tamaño, y cada paso dice cuánto echar. Son los mismos pasos en la receta y en «Empezar a cocinar», que ahora empieza por «Antes de empezar». La ✕ de un ingrediente quiere decir que la app no lo tiene en la Nevera: si lo tenéis, «Sí lo tenemos».', ir: 'recetas' },
@@ -2418,15 +2419,45 @@ function lineaCompra() {
     else if (![...otros.values()].some(o => L.parecido(limpiaCompra(o.texto), limpiaCompra(x.n)) >= 0.8)) vistas.push({ k: null, clave: 'px:' + x.id, texto: x.n, proxima: true, por: x.por });   // ya sale por la receta
   }
   if (!s.compraHecha && !aldia) for (const f of E.fijos) if (f.texto && !s.fijosHechos['f:' + f.texto]) vistas.push({ k: null, clave: 'f:' + f.texto, texto: f.texto, fijo: true });
-  if (!s.compraHecha && !aldia) for (const f of E.fijos) if (f.m && !s.fijosHechos['f:m:' + f.m.id]) vistas.push({ k: null, m: f.m, clave: 'f:m:' + f.m.id, envases: f.n || 1, precio: (f.n || 1) * (f.m.precio || 0), fijo: true });
+  if (!s.compraHecha && !aldia) for (const f of E.fijos) if (f.m && !s.fijosHechos['f:m:' + f.m.id] && !vistas.some(v => v.k && L.parecido(nombreCorto(D.productos[v.k]), f.m.n) >= 0.85)) vistas.push({ k: null, m: f.m, clave: 'f:m:' + f.m.id, envases: f.n || 1, precio: (f.n || 1) * (f.m.precio || 0), fijo: true });
   for (const [kk, o] of otros) vistas.push({ k: null, clave: kk, texto: o.texto, otro: true, para: o.para });
-  for (const v of vistas) { v.seccion = v.k ? D.productos[v.k].cat : v.m ? v.m.cat : v.sec || 'Otros'; v.tienda = tiendaDe(v); }
+  // Para qué se compra cada cosa (09/12: «que cada ingrediente diga en qué receta se va a usar… lo de verdura y carne que no se use en la semana, que no entre: se nos pone malo»).
+  const usos = usosDeLaCompra(pe, s, c ? c.f : desde || h, c ? c.hasta : aldia ? compraCubre() : null);
+  for (const v of vistas) { const k = v.k || (v.texto && equivDe({ n: v.texto })?.k); v.usos = (k && usos.get(k)) || []; }
+  const sinReceta = vistas.filter(v => !v.manual && !v.otro && !v.usos.length && !(s.siSinReceta || {})[v.clave] && seEstropea(v));
+  const fuera = new Set(sinReceta);
+  if (sinReceta.length) vistas.splice(0, vistas.length, ...vistas.filter(v => !fuera.has(v)));
+  for (const v of [...vistas, ...sinReceta]) { v.seccion = v.k ? D.productos[v.k].cat : v.m ? v.m.cat : v.sec || 'Otros'; v.tienda = tiendaDe(v); }
   vistas.sort((a, b) => (ordenPasillo(a.seccion) - ordenPasillo(b.seccion)) || nombreFila(a).localeCompare(nombreFila(b), 'es'));
   const quitar = Object.keys(s.quitados).filter(k => s.quitados[k] === true);   // los vaciados ('oculto') siguen fuera de la lista, pero ya no se enseñan
   // Lo que el menú pide y se quitó a mano: el ticket también lo busca ahí (4/11: lo deslizaban al meterlo en el carro y el ticket no encontraba nada).
   const retiradas = filas.filter(f => s.quitados[f.k]).map(f => ({ ...f, clave: f.k, retirada: true, seccion: D.productos[f.k].cat }));
-  return { p, s, aldia, cubre: aldia ? compraCubre() : null, filas: vistas, retiradas, despensa: s.despensaOculta ? [] : despensa.filter(f => !s.faltaDespensa[f.k] && !(s.despensaVista || {})[f.k]), total: vistas.reduce((t, f) => t + (f.precio || 0), 0), totalMenu: total, quitados: quitar };
+  return { p, s, aldia, cubre: aldia ? compraCubre() : null, filas: vistas, sinReceta, retiradas, despensa: s.despensaOculta ? [] : despensa.filter(f => !s.faltaDespensa[f.k] && !(s.despensaVista || {})[f.k]), total: vistas.reduce((t, f) => t + (f.precio || 0), 0), totalMenu: total, quitados: quitar };
 }
+// Las comidas de la compra (de hoy o el día de compra hasta donde llega) que usan cada producto: clave → [{f, c, n}].
+// Solo el producto exacto: si una receta pide rúcula, unos canónigos que se acabaron no cuentan (se compraban las dos bolsas).
+function usosDeLaCompra(pe, s, desde, hasta) {
+  const usos = new Map(), pon = (k, u) => { const l = usos.get(k) || []; if (!l.some(x => x.f === u.f && x.c === u.c && x.n === u.n)) l.push(u); usos.set(k, l); };
+  const fin = hasta || (pe.dias.length ? pe.dias[pe.dias.length - 1].f : desde);
+  for (const pl of planes()) for (const d of efectivo(pl).dias) {
+    if (d.f < desde || d.f > fin) continue;
+    for (const c of L.COMIDAS) { if (est(pl.id).hechos[d.f + '|' + c]) continue; for (const id of L.idsDe(d[c])) { const r = recetas[id]; if (r) for (const ing of r.ing) pon(ing[0], { f: d.f, c, n: r.n }); } }
+  }
+  for (const x of s.recetasLista || []) { const r = recetas[x.r]; if (r) for (const ing of r.ing) pon(ing[0], { f: null, c: null, n: r.n }); }
+  return usos;
+}
+// Lo que se pone malo en pocos días: verdura, carne y pescado frescos. La fruta no (09/12: «menos la fruta»), ni lo congelado.
+const FRUTA = /\b(platan|banana|manzan|peras?\b|mandarin|naranj|fresa|freson|arandan|frutos rojos|frambues|uvas?\b|kiwi|mango|pina\b|melon|sandia|limon|lima\b|cerez|melocoton|nectarin|ciruel|granada|papaya|higo)/;
+const CARNE_TXT = /\b(pollo|pechuga|contramuslo|jamoncito|cerdo|lomo|solomillo|vacuno|ternera|anojo|entrecot|pavo|carne|picada|hamburguesa|salmon|merluza|bacalao|gamba|langostino|pescado|dorada|lubina)/;
+function seEstropea(v) {
+  const cat = L.normaliza(v.k ? D.productos[v.k].cat || '' : v.m ? v.m.cat || '' : ''), n = L.normaliza(nombreFila(v) || '');
+  if (/congelad/.test(cat + ' ' + n)) return false;
+  if (/carne|pescado|marisco/.test(cat)) return true;
+  if (/fruta|verdura|hortaliza|ensalada/.test(cat)) return !FRUTA.test(n);
+  return !cat && CARNE_TXT.test(n);
+}
+const usoCorto = u => u.f ? `${DS[fecha(u.f).getDay()]} · ${u.n}` : u.n;
+const usosTxt = f => !f.usos?.length ? '' : usoCorto(f.usos[0]) + (f.usos.length > 1 ? ` (+${f.usos.length - 1})` : '');
 // Ticket aplicado sin nada marcado y con cosas quitadas a mano (antes del 4/11 no se buscaban ahí): hay que volver a cruzarlo, y mientras no se cierra solo.
 function recrucePendiente(s) { return !!s.ticket && !s.ticket.recruce && !Object.keys(s.marcados).length && !!s.ticket.lineas?.length && lineaCompra().retiradas.length > 0; }
 const nombreFila = f => f.k ? nombreCorto(D.productos[f.k]) : f.m ? f.m.n : f.texto;
@@ -2499,7 +2530,7 @@ function soleisComprar(filas, s) {
     .sort((a, b) => (D.productos[a].cat || '').localeCompare(D.productos[b].cat || '') || D.productos[a].n.localeCompare(D.productos[b].n));
 }
 function vCompra() {
-  const { p, s, aldia, cubre, filas, despensa: despensa0, total, quitados } = lineaCompra(), c = compraElegida();
+  const { p, s, aldia, cubre, filas, sinReceta, despensa: despensa0, total, quitados } = lineaCompra(), c = compraElegida();
   const comprados = filas.filter(f => s.marcados[f.clave]), noHabia = filas.filter(f => s.noComprado[f.clave]), porComprar = filas.filter(f => !s.marcados[f.clave] && !s.noComprado[f.clave]);
   const conTicket = !!s.ticket, enLista = comprados.length + porComprar.length;
   const cerrada = !aldia && !conTicket && listaCerrada(), despensa = cerrada ? [] : despensa0;   // con la lista cerrada no se añade nada
@@ -2512,10 +2543,11 @@ function vCompra() {
   const filaHTML5 = f => {
     const x = f.k ? D.productos[f.k] : null, estado = s.marcados[f.clave] ? 'si' : s.noComprado[f.clave] ? 'no' : '', nom = nombreFila(f);
     const foto = x && x.foto ? x.foto : f.m ? f.m.foto : f.img, niv = f.manual ? nivelDe(f) : null;
-    const tags = [f.fijo ? ['De siempre'] : null, f.despensa ? ['Despensa'] : null, f.otro && f.para ? ['Para ' + f.para] : null, niv ? [L.NIVEL[niv].t, 'n-' + niv] : null, f.manual ? ['Añadido'] : null,
+    const uso = f.usos?.length ? `<small class="n-uso">${esc(usosTxt(f))}</small>` : '';
+    const tags = [!f.usos?.length && !f.otro && !f.despensa ? ['Sin receta', 'n-sinrec'] : null, f.fijo ? ['De siempre'] : null, f.despensa ? ['Despensa'] : null, f.otro && f.para ? ['Para ' + f.para] : null, niv ? [L.NIVEL[niv].t, 'n-' + niv] : null, f.manual ? ['Añadido'] : null,
       f.proxima ? [f.por ? (f.por.length > 28 ? f.por.slice(0, 27) + '…' : f.por) : 'Se acabó', 'n-acabo'] : null, estado === 'no' ? ['No había', 'n-malo'] : null].filter(Boolean).map(([t, c]) => `<em class="n-tag${c ? ' ' + c : ''}">${esc(t)}</em>`).join('');
     const cant = x ? L.cantidadCompra(f, D.productos) : f.m ? `${f.envases > 1 ? f.envases + ' × ' : ''}${f.m.env}` : f.n && f.n !== 1 ? String(f.n) : '';
-    return `<li class="n-fila${estado === 'si' ? ' n-hecha' : estado === 'no' ? ' n-no' : ''}" data-fila="${esc(f.clave)}"><button type="button" class="n-fila-abre" data-check="${esc(f.clave)}" aria-pressed="${estado === 'si'}">${foto ? `<img class="n-min n-prod" src="${esc(foto)}" alt="" loading="lazy" width="52" height="52">` : `<span class="n-min-ic">${f.otro ? NI.lista : NI.compra}</span>`}<span class="n-txt"><b>${esc(nom)}</b><span>${esc(cant)}${tags}</span></span>${f.precio ? `<span class="n-precio">${euros(f.precio)}</span>` : ''}</button>
+    return `<li class="n-fila${estado === 'si' ? ' n-hecha' : estado === 'no' ? ' n-no' : ''}" data-fila="${esc(f.clave)}"><button type="button" class="n-fila-abre" data-check="${esc(f.clave)}" aria-pressed="${estado === 'si'}">${foto ? `<img class="n-min n-prod" src="${esc(foto)}" alt="" loading="lazy" width="52" height="52">` : `<span class="n-min-ic">${f.otro ? NI.lista : NI.compra}</span>`}<span class="n-txt"><b>${esc(nom)}</b><span>${esc(cant)}${tags}</span>${uso}</span>${f.precio ? `<span class="n-precio">${euros(f.precio)}</span>` : ''}</button>
       ${f.tienda === null ? `<button type="button" class="n-chip n-donde" data-tienda-fila="${esc(f.clave)}" aria-label="¿Dónde se compra ${esc(nom)}?">¿Dónde?</button>` : ''}
       <button type="button" class="n-mas" data-fila-mas="${esc(f.clave)}" aria-label="Ver el producto, no había, no lo compro u otra tienda: ${esc(nom)}">${NI.mas}</button>
       <span class="n-marcar${estado === 'si' ? ' n-hecho' : ''}" data-check="${esc(f.clave)}" aria-hidden="true">${NI.check}</span></li>`;
@@ -2525,7 +2557,7 @@ function vCompra() {
   const filaHTML = f => {
     const x = f.k ? D.productos[f.k] : null, estado = s.marcados[f.clave] ? 'si' : s.noComprado[f.clave] ? 'no' : '';
     const foto = x && x.foto ? x.foto : f.m ? f.m.foto : f.img;
-    const etiquetas = [f.fijo ? '<span class="pill">⭐</span>' : '', f.despensa ? '<span class="pill">🫙</span>' : '', f.otro ? `<span class="pill">📝 ${esc(f.para)}</span>` : '', f.manual ? pillNivel(nivelDe(f)) : '', f.manual ? '<span class="pill">✏️ añadido</span>' : '', f.proxima ? `<span class="pill">${f.por ? '🍽 ' + esc(f.por.length > 28 ? f.por.slice(0, 27) + '…' : f.por) : '🛒 se acabó'}</span>` : '',
+    const etiquetas = [f.usos?.length ? `<span class="pill">🍽 ${esc(usosTxt(f))}</span>` : !f.otro && !f.despensa ? '<span class="pill">sin receta</span>' : '', f.fijo ? '<span class="pill">⭐</span>' : '', f.despensa ? '<span class="pill">🫙</span>' : '', f.otro ? `<span class="pill">📝 ${esc(f.para)}</span>` : '', f.manual ? pillNivel(nivelDe(f)) : '', f.manual ? '<span class="pill">✏️ añadido</span>' : '', f.proxima ? `<span class="pill">${f.por ? '🍽 ' + esc(f.por.length > 28 ? f.por.slice(0, 27) + '…' : f.por) : '🛒 se acabó'}</span>` : '',
       estado === 'no' ? '<span class="pill malo">no había</span>' : ''].join('');
     const cant = x ? L.cantidadCompra(f, D.productos) : f.m ? `${f.envases > 1 ? f.envases + ' × ' : ''}${f.m.env}` : f.n && f.n !== 1 ? String(f.n) : '';
     // El círculo marca lo que ya va en el carro: se queda en su sitio, tachado (05/11: «check sin que el producto desaparezca»).
@@ -2606,6 +2638,9 @@ function vCompra() {
     ${noFilas.length ? `<div class="cat"><span class="emo">🔁</span>No lo había: ¿otra cosa?</div><div id="alternativas">${noFilas.map(f => `<div class="tarjeta alt-prop" data-alt="${esc(f.clave)}"><div class="nota">✕ ${esc(nombreFila(f))}</div><div class="alt-cuerpo"><div class="cargando"></div></div></div>`).join('')}</div>` : ''}
     ${enLista ? porSecciones(porComprar.filter(f => f.tienda === pri)) + porTiendas(porComprar.filter(f => f.tienda !== pri)) + todoEnElCarro + carro : DISENO5 && aldia ? `<p class="n-vacio"><b>Todo comprado hasta el ${diaCorto(cubre)}.</b><br>Lo que se acabe en la Nevera o apuntéis saldrá aquí.</p>` : !noHabia.length ? (aldia ? `<div class="vacio al-dia"><b>Todo comprado hasta el ${diaCorto(cubre)}</b>Lo que se acabe en la Nevera o apuntéis sale aquí.<button class="boton" id="b-proxima">Preparar la próxima compra</button></div>` : '<div class="vacio">No falta nada para el menú.</div>') : ''}
 
+    ${sinReceta.length && !acabada ? `<details class="${DISENO5 ? 'n-sec n-carro' : 'carro-plegado'} sin-receta" id="sin-receta"${V.verSinReceta ? ' open' : ''}><summary class="${DISENO5 ? 'n-sec-cab' : 'cat'}">${DISENO5 ? '<h2>No van en ninguna receta</h2>' : '<span class="emo">🥬</span>No van en ninguna receta'}<span${DISENO5 ? '' : ' class="num"'}>${sinReceta.length}</span></summary>
+      <p class="nota" style="margin:4px 0 8px">Verdura, carne y pescado que se pondrían malos: no están en la lista. Si los queréis igual, «＋ A la lista».</p>
+      <div class="lista">${sinReceta.map((f, i) => { const x = f.k ? D.productos[f.k] : null, foto = x?.foto || f.m?.foto; return `<div class="producto fila-simple">${foto ? `<img src="${esc(foto)}" alt="" loading="lazy" width="50" height="50">` : `<div class="sinfoto">${emojiSeccion(f.seccion)}</div>`}<div class="info"><div class="pn">${esc(nombreFila(f))}</div><div class="pc">${f.fijo ? 'De siempre' : f.proxima ? (f.por ? 'Para un menú que ya no está' : 'Se acabó en casa') : ''}</div></div><button class="chip" data-sinrec-si="${i}">＋ A la lista</button><button class="icono" data-sinrec-no="${i}" aria-label="Olvidar ${esc(nombreFila(f))}">${I.papelera}</button></div>`; }).join('')}</div></details>` : ''}
     ${soleis.length ? `<div class="cat"><span class="emo">🔁</span>Lo que soléis comprar<span class="num">${soleis.length}</span><button class="cat-accion" id="b-ocultar-soleis">Ocultar</button></div><p class="nota" style="margin:-2px 0 8px">Está en vuestros tickets y no en la lista ni en casa.</p><div class="lista">${soleis.map(k => `<div class="producto fila-simple">${D.productos[k].foto ? `<img src="${esc(D.productos[k].foto)}" alt="" loading="lazy" width="50" height="50">` : `<div class="sinfoto">${emojiSeccion(D.productos[k].cat)}</div>`}<div class="info"><div class="pn">${esc(nombreCorto(D.productos[k]))}</div><div class="pc">${euros(D.productos[k].precio)}</div></div><button class="chip" data-soleis="${k}">＋ A la lista</button></div>`).join('')}</div>` : ''}
     ${despensa.length ? `<div class="cat"><span class="emo">🫙</span>¿Os queda?<span class="num">${despensa.length}</span><button class="cat-accion" id="b-ocultar-despensa">Ocultar</button></div><div class="lista">${despensa.map(f => `<div class="producto fila-simple"><div class="sinfoto">${emojiSeccion(D.productos[f.k].cat)}</div><div class="info"><div class="pn">${esc(nombreCorto(D.productos[f.k]))}</div><div class="pc">lo usa el menú</div></div><button class="chip si" data-queda="${f.k}">✓ Queda</button><button class="chip" data-falta="${f.k}">＋ Comprar</button><button class="chip" data-noqueda="${f.k}">No</button></div>`).join('')}</div>` : ''}
     ${quitados.length ? `<div class="cat"><span class="emo">↩️</span>Quitados de la lista<span class="num">${quitados.length}</span><button class="cat-accion" id="b-vaciar-quitados">Vaciar</button></div><div class="lista">${quitados.map(k => `<div class="producto fila-simple"><div class="sinfoto">${emojiSeccion(D.productos[k]?.cat || 'Otros')}</div><div class="info"><div class="pn">${esc(nombreCorto(D.productos[k] || { n: k }))}</div></div><button class="chip" data-volver="${k}">↺ Volver</button><button class="icono" data-olvidar="${k}" aria-label="Quitar de aquí">${I.papelera}</button></div>`).join('')}</div>` : ''}
@@ -2615,6 +2650,9 @@ function vCompra() {
   $$('[data-fila-mas]').forEach(b => b.addEventListener('click', () => opcionesFila(filas.find(f => f.clave === b.dataset.filaMas))));
   $$('[data-tienda-fila]').forEach(b => b.addEventListener('click', () => abrirTienda(filas.find(f => f.clave === b.dataset.tiendaFila))));
   $('#carro')?.addEventListener('toggle', e => { V.verCarro = e.target.open; });
+  $('#sin-receta')?.addEventListener('toggle', e => { V.verSinReceta = e.target.open; });
+  $$('[data-sinrec-si]').forEach(b => b.addEventListener('click', () => { const f = sinReceta[+b.dataset.sinrecSi]; s.siSinReceta = { ...(s.siSinReceta || {}), [f.clave]: true }; salva(); const y = window.scrollY; vCompra(); window.scrollTo(0, y); tostada('A la lista: ' + nombreFila(f)); }));
+  $$('[data-sinrec-no]').forEach(b => b.addEventListener('click', () => olvidaSinReceta([sinReceta[+b.dataset.sinrecNo]])));
   $('#b-ultima-compra')?.addEventListener('click', () => hojaCompra(E.compras[0]));
   $$('[data-check]').forEach(b => b.addEventListener('click', () => {
     const k = b.dataset.check, y = window.scrollY;
@@ -2680,7 +2718,8 @@ function opcionesFila(f) {
   if (!f) return;
   const { s } = lineaCompra(), n = nombreFila(f), no = !!s.noComprado[f.clave];
   const repinta = () => { const y = window.scrollY; vCompra(); window.scrollTo(0, y); };
-  hoja(`<h2>${esc(n)}</h2>
+  const usos = f.usos?.length ? `<p class="nota">Para: ${f.usos.map(u => esc(usoCorto(u))).join(' · ')}</p>` : f.otro || f.despensa ? '' : `<p class="nota">No va en ninguna receta de estos días.</p>`;
+  hoja(`<h2>${esc(n)}</h2>${usos}
     <div class="opciones-fila">
       <button class="opcion-fila" data-op="nohabia"><b>${no ? 'Sí lo había' : 'No había'}</b><span>${no ? 'Vuelve a la lista' : 'Lo apunto para otro día y te propongo otra cosa'}</span></button>
       <button class="opcion-fila" data-op="nocompro"><b>No lo compro</b><span>Sale de la lista${f.proxima ? ' y de lo que se acabó' : ''}</span></button>
@@ -2875,6 +2914,18 @@ function quitaDeLista(f) {
   delete s.marcados[f.clave]; delete s.noComprado[f.clave];
   salva(); const y = window.scrollY; vCompra(); window.scrollTo(0, y);
   conDeshacer(`🗑️ ${nombreFila(f)}`, () => { E.semanas[p.id] = JSON.parse(antes); salva(); const y2 = window.scrollY; vCompra(); window.scrollTo(0, y2); });
+}
+
+// Lo que no va en ninguna receta y no se quiere: fuera de lo que se acabó (y del favorito, esta compra), con Deshacer.
+function olvidaSinReceta(fs) {
+  const { p, s } = lineaCompra(), antes = JSON.stringify({ s, prox: E.proximaCompra });
+  for (const f of fs.filter(Boolean)) {
+    if (f.proxima) E.proximaCompra = (E.proximaCompra || []).filter(x => !((f.k && x.k === f.k) || 'px:' + x.id === f.clave));
+    if (f.fijo && f.k) s.quitados[f.k] = 'oculto';
+    if (f.fijo && !f.k) s.fijosHechos[f.clave] = true;
+  }
+  salva(); if (V.pestana === 'compra') { const y = window.scrollY; vCompra(); window.scrollTo(0, y); }
+  conDeshacer(fs.length === 1 ? `Olvidado: ${nombreFila(fs[0])}` : `${fs.length} cosas fuera de la compra`, () => { const a = JSON.parse(antes); E.semanas[p.id] = a.s; E.proximaCompra = a.prox; salva(); if (V.pestana === 'compra') vCompra(); });
 }
 
 // ——— Favoritos («lo de siempre»): entran solos en la lista cada semana ———
@@ -4823,11 +4874,13 @@ const finMenu = h => { const x = E.diaCompra?.hasta || ''; return x > masDias(h,
 function contextoParaClaude(texto = '') {
   const p = planActivo(), pe = efectivo(p), h = hoy(), s = est(p.id), per = perfiles();
   const plato = v => L.esDoble(v) ? L.QUIEN.map(q => `${NOM[q]}: ${recetas[v[q]]?.n || '—'}`).join(' / ') : v && v.fuera ? 'fuera' : recetas[L.idDe(v)]?.n || (v && v.libre) || '—';
-  const { filas } = lineaCompra();
+  const { filas, sinReceta } = lineaCompra();
   return {
     hoy: h, semana: p.titulo || p.id,
     enCasa: [...Object.keys(E.casa).filter(k => D.productos[k] && E.casa[k] > 0).map(k => `${nombreCorto(D.productos[k])} (${cantidadCasa(k, E.casa[k])})`), ...(E.casaExtra || []).map(x => { const e = equivDe(x); return e ? `${x.n} (en las recetas cuenta como ${nombreCorto(D.productos[e.k])}${x.usado ? `; quedan unos ${r0(e.g - x.usado)} g` : ''})` : x.n; }), ...E.casaOtros],
-    lista: filas.filter(f => !s.marcados[f.clave]).slice(0, 60).map(nombreFila),
+    // Cada cosa con la receta en la que se usa (09/12: el Chef no sabía qué quitar de la lista).
+    lista: filas.filter(f => !s.marcados[f.clave]).slice(0, 60).map(f => `${nombreFila(f)} — ${f.usos?.length ? 'para: ' + f.usos.slice(0, 3).map(usoCorto).join('; ') + (f.usos.length > 3 ? '…' : '') : f.otro ? 'para: ' + (f.para || 'una receta') : f.despensa ? 'despensa del menú' : f.manual ? 'SIN RECETA (añadido a mano)' : 'SIN RECETA'}`),
+    fueraDeLaListaPorNoIrEnRecetas: (sinReceta || []).map(nombreFila),
     ultimaCompra: E.compras[0] ? { dia: iso(new Date(E.compras[0].f)), llegaHasta: compraCubre(), nota: 'hasta ese día no se piensa comprar: lo de antes sale de la nevera' } : null,
     diaDeCompra: compraElegida() ? { compran: compraElegida().f, listaHasta: compraElegida().hasta } : 'sin elegir (en Compra → «¿Cuándo vais a comprar?»)',
     pendientesOtroSuper: (E.pendientes || []).map(x => x.n),
@@ -4877,6 +4930,7 @@ function textoAccion(a) {
   if (a.tipo === 'nota') return `Recordar: «${a.texto}»`;
   if (a.tipo === 'acabado') return `Se ha acabado «${a.producto}»: quitarlo de la nevera y apuntarlo en la compra`;
   if (a.tipo === 'apuntar') return `Apuntar «${a.producto}» en la compra`;
+  if (a.tipo === 'nocomprar') { const n = (a.productos || []).length; return `Quitar de la lista ${n === 1 ? '«' + a.productos[0] + '»' : n + ' cosas que no van en ninguna receta'}`; }
   if (a.tipo === 'fuera') return `${L.NOMBRE_COMIDA[a.comida] || a.comida} fuera (${a.dia})`;
   if (a.tipo === 'mover') return `Cena del ${a.de} fuera y esa cena, ${a.a ? 'al ' + a.a : 'al día siguiente'}${a.modo === 'cambiar' ? '' : ' (las demás, un día más tarde)'}`;
   if (a.tipo === 'cambiar') return `🔄 Poner «${recetas[a.receta]?.n || a.receta}» (${L.NOMBRE_COMIDA[a.comida] || a.comida}, ${a.dia})`;
@@ -4960,6 +5014,25 @@ function haceAccion(a) {
     if (k) { delete E.casa[k]; baja(k); apuntaProxima({ k, n: nombreCorto(D.productos[k]) }); } else apuntaProxima({ texto: capital(a.producto), n: capital(a.producto) });
     E.casaExtra = (E.casaExtra || []).filter(x => L.parecido(x.n, a.producto) < 0.6);
     salva(); autoMenu(); return `${a.producto}: a la próxima compra`;
+  }
+  if (a.tipo === 'nocomprar' && a.productos?.length) {   // 09/12: «quita de la lista lo que no se use en recetas»
+    const { filas } = lineaCompra(), quita = [];
+    for (const n of a.productos) {
+      const k = productoDe(n), f = filas.find(x => (k && x.k === k) || L.parecido(limpiaCompra(nombreFila(x) || ''), limpiaCompra(String(n))) >= 0.7);
+      if (f && !quita.includes(f)) quita.push(f);
+    }
+    if (!quita.length) { tostada('No los encuentro en la lista'); return null; }
+    const { p, s } = lineaCompra(), antes = JSON.stringify(s), prox = JSON.stringify(E.proximaCompra || []);
+    for (const f of quita) {
+      if (f.k && !f.extra) { s.quitados[f.k] = 'oculto'; s.extra = s.extra.filter(x => x.k !== f.k); }
+      if (f.extra) s.extra = s.extra.filter(x => x.id !== f.extra && !(f.extras || []).includes(x.id));
+      if (f.proxima) E.proximaCompra = (E.proximaCompra || []).filter(x => !((f.k && x.k === f.k) || 'px:' + x.id === f.clave));
+      if (f.fijo && !f.k) s.fijosHechos[f.clave] = true;
+      if (s.siSinReceta) delete s.siSinReceta[f.clave];
+    }
+    salva(); if (V.pestana === 'compra') vCompra();
+    conDeshacer(`${quita.length} fuera de la lista`, () => { E.semanas[p.id] = JSON.parse(antes); E.proximaCompra = JSON.parse(prox); salva(); if (V.pestana === 'compra') vCompra(); });
+    return `Fuera de la lista: ${quita.map(nombreFila).join(', ')}`;
   }
   if (a.tipo === 'apuntar' && a.producto) { const k = productoDe(a.producto); apuntaProxima(k ? { k, n: nombreCorto(D.productos[k]) } : { texto: capital(a.producto), n: capital(a.producto) }); salva(); return `${a.producto}: en la compra`; }
   if (a.tipo === 'mover' && a.de) {   // 26/11: «cenamos fuera ayer, pásame esa cena a hoy»: la app hace lo mismo que el botón
